@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
-import { hasStrokeData, loadCharData } from '../adapters/strokes'
+import { hasStrokeData, loadCharData, loadStrokeIndex } from '../adapters/strokes'
 import { log } from './log'
 
 /** SP-A : démonstration + entraînement guidé. Aucune note SRS ici (FR-STROKE-03/04). */
-const CHARS = [...'学生一十口人永我谢', '龘'] // 龘 volontairement absent du sous-ensemble (AT-05)
+const CHARS = [...'学生一十口人永我谢', '\u{2A6D6}'] // caractère de l'extension B absent de hanzi-writer-data (AT-05)
 const SIZE = 280
 const PADDING = 10
 
@@ -22,6 +22,12 @@ export function StrokeProbe() {
     if (!el || mode === 'idle') return
     el.innerHTML = ''
     writer.current = null
+    let cancelled = false
+    void loadStrokeIndex().then(() => { if (!cancelled) start(el) })
+    return () => { cancelled = true; el.innerHTML = '' }
+  }, [ch, leniency, mode])
+
+  function start(el: HTMLDivElement) {
     if (!hasStrokeData(ch)) {
       setStatus('Tracé indisponible — animation et entraînement guidé désactivés')
       log('SP-A', 'PASS', `ressource absente pour ${ch} → état explicite, aucun quiz créé`)
@@ -56,8 +62,7 @@ export function StrokeProbe() {
         onComplete: (d) => { setTally((t) => ({ ...t, complete: t.complete + 1 })); log('SP-A', 'INFO', 'onComplete', { ch, leniency, totalMistakes: d.totalMistakes }) },
       })
     }
-    return () => { el.innerHTML = '' }
-  }, [ch, leniency, mode])
+  }
 
   return (
     <section>

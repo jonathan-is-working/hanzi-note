@@ -13,3 +13,6 @@ export function log(probe: string, verdict: Verdict, message: string, data?: unk
 }
 export const getLines = () => lines
 export function subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } }
+
+// Accès du banc d'essai adb/DevTools (build debug M0 uniquement).
+;(window as unknown as { __m0: unknown }).__m0 = { getLines }

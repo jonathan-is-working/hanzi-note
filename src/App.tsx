@@ -1,36 +1,54 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { StrokeProbe } from './probes/StrokeProbe'
-import { CanvasProbe } from './probes/CanvasProbe'
-import { TtsProbe } from './probes/TtsProbe'
-import { DataProbe } from './probes/DataProbe'
-import { getLines, log, subscribe } from './probes/log'
-import { STROKE_DATA_MANIFEST } from './adapters/strokes'
+import { useEffect } from 'react'
+import { onTap } from './adapters/reminders'
+import { refreshReminder } from './app/services'
+import { AppProvider, useApp } from './ui/AppContext'
+import { TodayScreen } from './ui/screens/Today'
+import { NotebookScreen } from './ui/screens/Notebook'
+import { AddEntryScreen } from './ui/screens/AddEntry'
+import { ImportScreen } from './ui/screens/Import'
+import { EntryScreen } from './ui/screens/Entry'
+import { ReviewScreen } from './ui/screens/Review'
+import { SettingsScreen } from './ui/screens/Settings'
+import { LicensesScreen } from './ui/screens/Licenses'
+import { DiagnosticScreen } from './ui/screens/Diagnostic'
 import './App.css'
 
-/** M0 — banc d'essai : un écran, six sondes, un journal. Pas de produit. */
-export default function App() {
-  const lines = useSyncExternalStore(subscribe, () => getLines().length)
+function Shell() {
+  const { route, push, resetTo, error } = useApp()
   useEffect(() => {
-    log('ENV', 'INFO', 'environnement', {
-      userAgent: navigator.userAgent, online: navigator.onLine, screen: `${screen.width}x${screen.height}`, dpr: window.devicePixelRatio,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, strokeData: `${STROKE_DATA_MANIFEST.source}@${STROKE_DATA_MANIFEST.version}`,
-    })
-  }, [])
+    onTap(() => resetTo({ name: 'today' })) // FR-NOTIF-03 : la notification ouvre Aujourd'hui
+    void refreshReminder().catch(() => undefined) // replanification à l'ouverture (no-op si désactivé)
+  }, [resetTo])
+
+  const tab = route.name === 'today' || route.name === 'notebook'
   return (
-    <main>
-      <h1>HanziNote · M0</h1>
-      <StrokeProbe />
-      <CanvasProbe />
-      <TtsProbe />
-      <DataProbe />
-      <section>
-        <h2>Journal ({lines})</h2>
-        <ol className="log">
-          {[...getLines()].reverse().slice(0, 60).map((l, i) => (
-            <li key={i} className={l.verdict}><b>{l.verdict}</b> [{l.probe}] {l.message}{l.data === undefined ? '' : ` ${JSON.stringify(l.data).slice(0, 300)}`}</li>
-          ))}
-        </ol>
-      </section>
-    </main>
+    <div className="app">
+      <header className="top">
+        <h1>HanziNote</h1>
+        <button className="icon" aria-label="Paramètres" onClick={() => push({ name: 'settings' })}>⚙︎</button>
+      </header>
+      {error && <p className="error">Erreur de stockage : {error}</p>}
+      <main>
+        {route.name === 'today' && <TodayScreen />}
+        {route.name === 'notebook' && <NotebookScreen />}
+        {route.name === 'add' && <AddEntryScreen initialWord={route.word} />}
+        {route.name === 'import' && <ImportScreen />}
+        {route.name === 'entry' && <EntryScreen id={route.id} />}
+        {route.name === 'review' && <ReviewScreen />}
+        {route.name === 'settings' && <SettingsScreen />}
+        {route.name === 'licenses' && <LicensesScreen />}
+        {route.name === 'diagnostic' && <DiagnosticScreen />}
+      </main>
+      {tab && (
+        <nav className="tabs">
+          <button className={route.name === 'today' ? 'on' : ''} onClick={() => resetTo({ name: 'today' })}>Aujourd’hui</button>
+          <button className={route.name === 'notebook' ? 'on' : ''} onClick={() => resetTo({ name: 'notebook' })}>Carnet</button>
+        </nav>
+      )}
+    </div>
   )
+}
+
+export default function App() {
+  return <AppProvider><Shell /></AppProvider>
 }

@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DocumentPickerPlugin.class);
+        registerPlugin(TtsInfoPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

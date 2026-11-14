@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Données générées par scripts/build-data.mjs
+public/dict/
+public/strokes/
+src/assets/data-manifest.json

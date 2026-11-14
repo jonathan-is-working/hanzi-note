@@ -7,7 +7,7 @@ const WORDS = ['学生', '行', '银行', '长大', '重庆', '一个', '不是'
 
 export function TtsProbe() {
   const [voices, setVoices] = useState<VoiceInfo[]>([])
-  const [voice, setVoice] = useState<number | undefined>(undefined)
+  const [voice, setVoice] = useState<string | null>(null)
 
   const inventory = async () => {
     try {
@@ -22,7 +22,7 @@ export function TtsProbe() {
     }
   }
   const say = async (w: string) => {
-    try { await speak(w, voice); log('P3', 'MANUAL', `lu : ${w}`, { voice: voice === undefined ? 'défaut' : voices.find((v) => v.index === voice)?.name }) }
+    try { await speak(w, voice); log('P3', 'MANUAL', `lu : ${w}`, { voice: voice ?? 'défaut' }) }
     catch (e) { log('P3', 'FAIL', `lecture ${w}`, String(e)) }
   }
 
@@ -31,9 +31,9 @@ export function TtsProbe() {
       <h2>P3 · TTS (inventaire, non qualifié)</h2>
       <button onClick={inventory}>Inventaire des voix</button>
       {voices.length > 0 && (
-        <select value={voice ?? ''} onChange={(e) => setVoice(e.target.value === '' ? undefined : Number(e.target.value))}>
+        <select value={voice ?? ''} onChange={(e) => setVoice(e.target.value === '' ? null : e.target.value)}>
           <option value="">voix par défaut</option>
-          {voices.map((v) => <option key={v.index} value={v.index}>{v.name} · {v.lang} · {v.localService ? 'locale' : 'réseau'}</option>)}
+          {voices.map((v) => <option key={v.index} value={v.name}>{v.name} · {v.lang} · {v.localService ? 'locale' : 'réseau'}</option>)}
         </select>
       )}
       <div className="row">{WORDS.map((w) => <button key={w} onClick={() => say(w)}>{w}</button>)}</div>
