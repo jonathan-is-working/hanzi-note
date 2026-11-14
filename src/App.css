@@ -1,0 +1,19 @@
+main { max-width: 560px; margin: 0 auto; padding: 12px 16px 48px; }
+h1 { font-size: 1.3rem; margin: 8px 0; }
+h2 { font-size: 1rem; margin: 0 0 8px; }
+section { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); color: inherit; min-height: 40px; }
+button.on { background: var(--accent); color: #fff; }
+button:disabled { opacity: .4; }
+.writer { border: 1px dashed var(--line); touch-action: none; }
+.canvas { width: 100%; aspect-ratio: 2 / 1; border: 1px solid var(--line); background: var(--paper); touch-action: none; user-select: none; }
+.canvas.locked { opacity: .85; }
+.divider { stroke: var(--line); stroke-dasharray: 4 4; }
+.stroke { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.stroke.cancelled { stroke: #c66; }
+.reveal { display: flex; gap: 12px; align-items: center; }
+.answer { font-size: 64px; }
+.status { font-size: .9rem; opacity: .8; }
+.log { font: 12px/1.35 monospace; padding-left: 18px; word-break: break-all; }
+.log .PASS b { color: #2a8a3e; } .log .FAIL b { color: #c22; } .log .MANUAL b { color: #b77a00; }

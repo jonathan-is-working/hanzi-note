@@ -1,0 +1,112 @@
+/**
+ * Format d'export métier versionné (FR-BACKUP-01/02), distinct du dump SQL
+ * du plugin (cf. issue #685). Validation stricte avant toute écriture.
+ */
+export const BACKUP_FORMAT = 'hanzinote-backup'
+export const BACKUP_FORMAT_VERSION = 1
+
+export interface EntryRevisionRow {
+  id: string; entry_id: string; simplified: string; traditional: string | null
+  pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null
+  notes: string | null; source_json: string; created_at_utc: string; archived_at_utc: string | null
+}
+export interface SkillStateRow {
+  entry_revision_id: string; skill: string; availability: string
+  scheduler_card_json: string | null; due_at_utc: string | null
+  scheduler_library_version: string; scheduler_model: string; scheduler_config_id: string
+  updated_at_utc: string
+}
+export interface ReviewEventRow {
+  id: string; session_id: string; entry_revision_id: string; skill: string
+  exercise_type: string; evaluation_method: string; rating: string
+  autonomy_declared: number; solution_revealed_early: number
+  reviewed_at_utc: string; local_date: string; tz_offset_minutes: number
+  scheduler_library_version: string; scheduler_model: string; schema_version: number
+}
+
+export interface Backup {
+  format: typeof BACKUP_FORMAT
+  format_version: number
+  exported_at_utc: string
+  schema_version: number
+  entry_revisions: EntryRevisionRow[]
+  skill_states: SkillStateRow[]
+  review_events: ReviewEventRow[]
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
+export const SKILLS = ['reading', 'listening', 'writing'] as const
+export const AVAILABILITY = ['not_introduced', 'active', 'blocked_audio', 'blocked_content'] as const
+export const RATINGS = ['again', 'hard', 'good', 'easy'] as const
+
+export type ValidationResult = { ok: true; backup: Backup } | { ok: false; errors: string[] }
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+export function validateBackup(text: string, supportedSchema: number): ValidationResult {
+  const errors: string[] = []
+  let data: unknown
+  try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [`JSON illisible : ${(e as Error).message}`] } }
+  if (!isObj(data)) return { ok: false, errors: ['Racine non objet'] }
+  if (data.format !== BACKUP_FORMAT) errors.push('format inconnu')
+  if (data.format_version !== BACKUP_FORMAT_VERSION) errors.push(`format_version non supportée : ${String(data.format_version)}`)
+  if (data.schema_version !== supportedSchema) errors.push(`schema_version ${String(data.schema_version)} ≠ ${supportedSchema}`)
+  if (typeof data.exported_at_utc !== 'string' || !ISO.test(data.exported_at_utc)) errors.push('exported_at_utc invalide')
+  for (const k of ['entry_revisions', 'skill_states', 'review_events'] as const) {
+    if (!Array.isArray(data[k])) errors.push(`${k} absent`)
+  }
+  if (errors.length) return { ok: false, errors }
+
+  const revs = data.entry_revisions as unknown[]
+  const states = data.skill_states as unknown[]
+  const events = data.review_events as unknown[]
+  const revIds = new Set<string>()
+  revs.forEach((r, i) => {
+    if (!isObj(r)) return errors.push(`entry_revisions[${i}] non objet`)
+    if (typeof r.id !== 'string' || !UUID.test(r.id)) errors.push(`entry_revisions[${i}].id invalide`)
+    else if (revIds.has(r.id)) errors.push(`entry_revisions[${i}].id dupliqué`)
+    else revIds.add(r.id)
+    if (typeof r.entry_id !== 'string' || !UUID.test(r.entry_id)) errors.push(`entry_revisions[${i}].entry_id invalide`)
+    if (typeof r.simplified !== 'string' || r.simplified.trim() === '') errors.push(`entry_revisions[${i}].simplified vide`)
+    if (typeof r.pinyin_canonical !== 'string') errors.push(`entry_revisions[${i}].pinyin_canonical invalide`)
+    if (typeof r.source_json !== 'string') errors.push(`entry_revisions[${i}].source_json invalide`)
+    if (typeof r.created_at_utc !== 'string' || !ISO.test(r.created_at_utc)) errors.push(`entry_revisions[${i}].created_at_utc invalide`)
+  })
+  const stateKeys = new Set<string>()
+  states.forEach((s, i) => {
+    if (!isObj(s)) return errors.push(`skill_states[${i}] non objet`)
+    if (typeof s.entry_revision_id !== 'string' || !revIds.has(s.entry_revision_id)) errors.push(`skill_states[${i}] référence inconnue`)
+    if (!SKILLS.includes(s.skill as never)) errors.push(`skill_states[${i}].skill invalide`)
+    if (!AVAILABILITY.includes(s.availability as never)) errors.push(`skill_states[${i}].availability invalide`)
+    const key = `${String(s.entry_revision_id)}|${String(s.skill)}`
+    if (stateKeys.has(key)) errors.push(`skill_states[${i}] dupliqué`)
+    stateKeys.add(key)
+    if (s.scheduler_card_json !== null && typeof s.scheduler_card_json !== 'string') errors.push(`skill_states[${i}].scheduler_card_json invalide`)
+    if (typeof s.scheduler_library_version !== 'string' || typeof s.scheduler_model !== 'string' || typeof s.scheduler_config_id !== 'string') errors.push(`skill_states[${i}] version scheduler absente`)
+  })
+  const eventIds = new Set<string>()
+  events.forEach((e, i) => {
+    if (!isObj(e)) return errors.push(`review_events[${i}] non objet`)
+    if (typeof e.id !== 'string' || !UUID.test(e.id)) errors.push(`review_events[${i}].id invalide`)
+    else if (eventIds.has(e.id)) errors.push(`review_events[${i}].id dupliqué`)
+    else eventIds.add(e.id)
+    if (typeof e.entry_revision_id !== 'string' || !revIds.has(e.entry_revision_id)) errors.push(`review_events[${i}] référence inconnue`)
+    if (!SKILLS.includes(e.skill as never)) errors.push(`review_events[${i}].skill invalide`)
+    if (!RATINGS.includes(e.rating as never)) errors.push(`review_events[${i}].rating invalide`)
+    if (typeof e.reviewed_at_utc !== 'string' || !ISO.test(e.reviewed_at_utc)) errors.push(`review_events[${i}].reviewed_at_utc invalide`)
+    if (typeof e.local_date !== 'string' || !LOCAL_DATE.test(e.local_date)) errors.push(`review_events[${i}].local_date invalide`)
+    if (typeof e.tz_offset_minutes !== 'number') errors.push(`review_events[${i}].tz_offset_minutes invalide`)
+  })
+  return errors.length ? { ok: false, errors } : { ok: true, backup: data as unknown as Backup }
+}
+
+/** Empreinte stable d'un contenu (ordre des lignes trié par id) pour comparer export ↔ restauration. */
+export function canonicalContent(b: Pick<Backup, 'entry_revisions' | 'skill_states' | 'review_events'>): string {
+  const byId = <T extends { id: string }>(a: T[]) => [...a].sort((x, y) => x.id.localeCompare(y.id))
+  const states = [...b.skill_states].sort((x, y) => `${x.entry_revision_id}|${x.skill}`.localeCompare(`${y.entry_revision_id}|${y.skill}`))
+  return JSON.stringify({ r: byId(b.entry_revisions), s: states, e: byId(b.review_events) })
+}
