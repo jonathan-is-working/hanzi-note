@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { TopBar } from '../m3/components'
+import { useApp } from '../AppContext'
 import manifest from '../../assets/data-manifest.json'
 
 const SQLCIPHER = `Copyright (c) 2008-2026, ZETETIC, LLC
@@ -13,41 +15,44 @@ THIS SOFTWARE IS PROVIDED BY ZETETIC LLC ''AS IS'' AND ANY EXPRESS OR IMPLIED WA
 
 /** FR-DICT-05 : licences de code ET de données, versions, modifications, attributions. */
 export function LicensesScreen() {
+  const { back } = useApp()
   const [arphic, setArphic] = useState<string | null>(null)
   useEffect(() => { void fetch('/strokes/ARPHICPL.TXT').then((r) => r.text()).then(setArphic) }, [])
   const d = manifest.dictionaries
   return (
-    <section className="licenses">
-      <h2>Sources et licences</h2>
+    <>
+    <TopBar title="Sources et licences" onBack={back} />
+    <main className="page no-nav screen-enter stack">
       <div className="card">
-        <h3>Dictionnaire français — CFDICT</h3>
-        <p className="small">© Chine Informations — <b>https://chine.in</b> (David Houstin et contributeurs). Licence <b>CC BY-SA 3.0</b> (https://creativecommons.org/licenses/by-sa/3.0/).</p>
-        <p className="small muted">Snapshot {d.cfdict.source_release} · {d.cfdict.entries} entrées · sha256 {d.cfdict.sha256.slice(0, 16)}… · l’éditeur indique que ce fichier n’est plus tenu à jour.</p>
-        <p className="small muted">Modification : {d.cfdict.modification} Les fragments dérivés sont redistribués sous la même licence.</p>
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>Dictionnaire français — CFDICT</h3>
+        <p className="body-m">© Chine Informations — <b>https://chine.in</b> (David Houstin et contributeurs). Licence <b>CC BY-SA 3.0</b> (https://creativecommons.org/licenses/by-sa/3.0/).</p>
+        <p className="body-s on-variant">Snapshot {d.cfdict.source_release} · {d.cfdict.entries} entrées · sha256 {d.cfdict.sha256.slice(0, 16)}… · l’éditeur indique que ce fichier n’est plus tenu à jour.</p>
+        <p className="body-s on-variant">Modification : {d.cfdict.modification} Les fragments dérivés sont redistribués sous la même licence.</p>
       </div>
       <div className="card">
-        <h3>Dictionnaire anglais — CC-CEDICT</h3>
-        <p className="small">CC-CEDICT, publié par MDBG (https://www.mdbg.net) ; CEDICT © 1997, 1998 Paul Andrew Denisowski. Licence <b>CC BY-SA 4.0</b> (https://creativecommons.org/licenses/by-sa/4.0/).</p>
-        <p className="small muted">Snapshot {d.cedict.source_release} · {d.cedict.entries} entrées · sha256 {d.cedict.sha256.slice(0, 16)}…</p>
-        <p className="small muted">Modification : {d.cedict.modification} Les fragments dérivés sont redistribués sous la même licence.</p>
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>Dictionnaire anglais — CC-CEDICT</h3>
+        <p className="body-m">CC-CEDICT, publié par MDBG (https://www.mdbg.net) ; CEDICT © 1997, 1998 Paul Andrew Denisowski. Licence <b>CC BY-SA 4.0</b> (https://creativecommons.org/licenses/by-sa/4.0/).</p>
+        <p className="body-s on-variant">Snapshot {d.cedict.source_release} · {d.cedict.entries} entrées · sha256 {d.cedict.sha256.slice(0, 16)}…</p>
+        <p className="body-s on-variant">Modification : {d.cedict.modification} Les fragments dérivés sont redistribués sous la même licence.</p>
       </div>
       <div className="card">
-        <h3>Données de traits — Hanzi Writer Data / Make Me a Hanzi</h3>
-        <p className="small">hanzi-writer-data {manifest.strokes.version} ({manifest.strokes.characters} caractères), dérivées des polices Arphic via Make Me a Hanzi (graphics.txt). Licence <b>Arphic Public License</b>. {manifest.strokes.modification}</p>
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>Données de traits — Hanzi Writer Data / Make Me a Hanzi</h3>
+        <p className="body-m">hanzi-writer-data {manifest.strokes.version} ({manifest.strokes.characters} caractères), dérivées des polices Arphic via Make Me a Hanzi (graphics.txt). Licence <b>Arphic Public License</b>. {manifest.strokes.modification}</p>
         <details><summary>Texte de l’Arphic Public License</summary><pre className="lic">{arphic ?? 'chargement…'}</pre></details>
       </div>
       <div className="card">
-        <h3>SQLCipher (base locale, non chiffrée)</h3>
-        <p className="small">Utilisé par le plugin SQLite même sans chiffrement. Licence de type BSD (Zetetic Community Edition).</p>
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>SQLCipher (base locale, non chiffrée)</h3>
+        <p className="body-m">Utilisé par le plugin SQLite même sans chiffrement. Licence de type BSD (Zetetic Community Edition).</p>
         <pre className="lic">{SQLCIPHER}</pre>
       </div>
       <div className="card">
-        <h3>Code</h3>
-        <p className="small">HanziNote est un projet personnel. Bibliothèques embarquées :</p>
-        <ul className="small">{manifest.npm.map((p) => <li key={p.name + p.version}>{p.name} {p.version} — {p.license}</li>)}</ul>
-        <p className="small muted">jszip est distribué sous double licence ; l’option MIT est retenue. ts-fsrs inclut @open-spaced-repetition/srs-kit (BSD-3-Clause).</p>
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>Code</h3>
+        <p className="body-m">HanziNote est un projet personnel. Bibliothèques embarquées :</p>
+        <ul className="body-m">{manifest.npm.map((p) => <li key={p.name + p.version}>{p.name} {p.version} — {p.license}</li>)}</ul>
+        <p className="body-s on-variant">jszip est distribué sous double licence ; l’option MIT est retenue. ts-fsrs inclut @open-spaced-repetition/srs-kit (BSD-3-Clause).</p>
       </div>
-      <p className="muted small">Vos exports personnels contiennent la source et la valeur sélectionnée de chaque entrée, pas les dictionnaires.</p>
-    </section>
+      <p className="body-s on-variant">Vos exports personnels contiennent la source et la valeur sélectionnée de chaque entrée, pas les dictionnaires.</p>
+    </main>
+    </>
   )
 }

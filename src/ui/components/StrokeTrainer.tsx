@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
+import { Icon } from '../m3/Icon'
 import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/strokes'
 
 /**
@@ -8,6 +9,7 @@ import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/str
  * Paramètres issus de SP-A (voir docs/m0) ; leniency par défaut 1.0.
  */
 export const GUIDED_LENIENCY = 1.0
+const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined
 
 export function StrokeTrainer({ text, onPracticeComplete }: { text: string; onPracticeComplete?: (ch: string, mistakes: number) => void }) {
   const chars = [...text].filter((c) => /\p{Script=Han}/u.test(c))
@@ -27,9 +29,10 @@ export function StrokeTrainer({ text, onPracticeComplete }: { text: string; onPr
     if (!el || !ready || !ch) return
     el.innerHTML = ''
     if (!hasStrokeData(ch)) { setStatus('Tracé indisponible pour ce caractère : ni animation ni entraînement guidé.'); return }
-    const size = Math.min(260, window.innerWidth - 64)
+    const size = Math.min(280, window.innerWidth - 80)
     const w = HanziWriter.create(el, ch, {
-      width: size, height: size, padding: 8, charDataLoader: loadCharData,
+      width: size, height: size, padding: 12, charDataLoader: loadCharData,
+      strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'), drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
       showCharacter: mode === 'animate', showOutline: mode === 'animate',
       strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: 28,
     })
@@ -47,16 +50,20 @@ export function StrokeTrainer({ text, onPracticeComplete }: { text: string; onPr
     return () => { el.innerHTML = '' }
   }, [ch, mode, ready, run])
 
-  if (!chars.length) return <p className="muted">Aucun caractère chinois.</p>
+  if (!chars.length) return <p className="body-m on-variant">Aucun caractère chinois.</p>
   return (
     <div className="trainer">
-      {chars.length > 1 && <div className="row">{chars.map((c, i) => <button key={i} className={c === ch ? 'on' : ''} onClick={() => setCh(c)}>{c}</button>)}</div>}
-      <div className="row">
-        <button className={mode === 'animate' ? 'on' : ''} onClick={() => { setMode('animate'); setRun((r) => r + 1) }}>▶ Animation</button>
-        <button className={mode === 'quiz' ? 'on' : ''} onClick={() => { setMode('quiz'); setRun((r) => r + 1) }}>✍ Entraînement guidé</button>
+      {chars.length > 1 && (
+        <div className="cbg" role="group" aria-label="Caractère">
+          {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => setCh(c)}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
+        </div>
+      )}
+      <div className="cbg" role="group" aria-label="Mode">
+        <button aria-pressed={mode === 'animate'} onClick={() => { setMode('animate'); setRun((r) => r + 1) }}><Icon name="play_arrow" size={18} />Animation</button>
+        <button aria-pressed={mode === 'quiz'} onClick={() => { setMode('quiz'); setRun((r) => r + 1) }}><Icon name="gesture" size={18} />Guidé</button>
       </div>
       <div ref={host} className="writer" />
-      <p className="muted small">{status}</p>
+      <p className="body-s on-variant" role="status" style={{ margin: 0, textAlign: 'center' }}>{status}</p>
     </div>
   )
 }

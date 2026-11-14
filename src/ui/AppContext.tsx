@@ -60,7 +60,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppCtx.Provider value={{ route: stack.at(-1)!, push, back, replace, resetTo, snap, error, reload, toast }}>
       {children}
-      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      <div aria-live="polite" className="visually-hidden-live">{toastMsg && <div className="snackbar body-m" role="status">{toastMsg}</div>}</div>
     </AppCtx.Provider>
   )
 }

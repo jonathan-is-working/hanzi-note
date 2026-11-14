@@ -21,21 +21,21 @@ const eventCount = () => hn(`return (await db.dumpAll()).review_events.length`)
 async function home() { await tab('Aujourd’hui') }
 async function tab(name) {
   for (let i = 0; i < 12; i++) {
-    if (await T.js(`!!document.querySelector('.tabs')`)) { await T.click(name, { exact: true }); return }
-    if (await T.js(`!!document.querySelector('.review .progress')`)) { await T.click('Quitter', { exact: true }); await T.sleep(300); if ((await T.text()).includes('Quitter sans noter')) await T.click('Quitter sans noter'); continue }
+    if (await T.js(`!!document.querySelector('.navbar')`)) { await T.click(name, { exact: true }); return }
+    if (await T.js(`!!document.querySelector('main.review')`)) { await T.click('', { selector: 'button[aria-label="Quitter la séance"]' }); await T.sleep(400); if ((await T.text()).includes('Quitter sans noter')) await T.click('Quitter sans noter'); continue }
     await T.js('history.back();true'); await T.sleep(350)
   }
 }
 async function openEntry(simplified) {
   await tab('Carnet')
   await T.waitFor(`[...document.querySelectorAll('.entries li .hz')].some(e=>e.textContent===${JSON.stringify(simplified)})`)
-  await T.js(`[...document.querySelectorAll('.entries li')].find(li=>li.querySelector('.hz').textContent===${JSON.stringify(simplified)}).click();true`)
-  await T.waitFor(`document.querySelector('.hz-xl')?.textContent===${JSON.stringify(simplified)}`)
+  await T.js(`[...document.querySelectorAll('.entries li')].find(li=>li.querySelector('.hz').textContent===${JSON.stringify(simplified)}).querySelector('button').click();true`)
+  await T.waitFor(`document.querySelector('.hz-hero')?.textContent===${JSON.stringify(simplified)}`)
 }
 
 /** Ajoute un mot : choisit la proposition dont le texte contient `pick` (ou la 1re). */
 async function addWord(word, { pick = null, manual = null } = {}) {
-  await tab('Carnet'); await T.click('＋ Ajouter')
+  await tab('Carnet'); await T.click('Ajouter un mot', { selector: 'button.fab' })
   await T.fill('input.bigin', word)
   await T.waitFor(`document.querySelectorAll('.proposal').length>0`, 8000)
   if (manual) {
@@ -48,11 +48,11 @@ async function addWord(word, { pick = null, manual = null } = {}) {
     await T.sleep(200)
   }
   await T.click('Enregistrer', { exact: true })
-  await T.waitFor(`document.querySelector('.hz-xl')?.textContent===${JSON.stringify(word)}`)
+  await T.waitFor(`document.querySelector('.hz-hero')?.textContent===${JSON.stringify(word)}`)
 }
 
 // ------------------------------------------------------------ séance générique
-const skillOf = async () => T.js(`(document.querySelector('.review .progress span')?.textContent??'')`)
+const skillOf = async () => T.js(`(document.querySelector('.topbar h1')?.textContent??'')`)
 async function drawScribble(zones = 2) {
   const r = await T.js(`(()=>{const c=document.querySelector('.canvas');c.scrollIntoView({block:'center'});return true})()`)
   await T.sleep(300)
@@ -71,7 +71,7 @@ async function runSession(grader = () => 'good', onItem = async () => {}) {
   await T.click('Réviser')
   const skills = []
   for (let n = 0; n < 40; n++) {
-    await T.waitFor(`document.body.innerText.includes('Séance terminée') || !!document.querySelector('.review .progress')`)
+    await T.waitFor(`document.body.innerText.includes('Séance terminée') || !!document.querySelector('main.review')`)
     if ((await T.text()).includes('Séance terminée')) break
     const label = await skillOf()
     const skill = label.includes('Lecture') ? 'reading' : label.includes('Écoute') ? 'listening' : 'writing'
@@ -118,25 +118,25 @@ async function main() {
   await setDay(0)
 
   // Voix : la 1re visite des paramètres choisit une voix chinoise locale.
-  await T.click('', { selector: 'button.icon' })
+  await T.click('', { selector: 'button[aria-label="Paramètres"]' })
   await T.waitText('Moteur :')
   await T.sleep(1500)
   const voice = await hn(`return await services.getVoiceName()`)
-  const voices = await T.js(`[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Voix (synthèse'))?.innerText`)
+  const voices = await T.js(`[...document.querySelectorAll('section')].find(c=>c.textContent.includes('Voix (synthèse'))?.innerText`)
   console.log('voix', voice, '\n', voices)
   await T.js('history.back();true'); await T.sleep(300)
 
   // AT-02
-  await tab('Carnet'); await T.click('Importer une liste')
+  await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
   await T.fill('textarea.import', '学生\n\n老师\n中国\n')
   await T.click('Analyser'); await T.waitText('Aperçu (3 lignes)')
   await T.click('Enregistrer 3')
   await T.waitFor(`document.body.innerText.includes('3 / 3 entrées')`)
   let entries = await hn(`return (await db.listEntries()).map(e=>e.simplified+'|'+e.pinyin_canonical+'|'+e.meaning_fr)`)
   let states = await hn(`return (await db.listStates()).length`)
-  await openEntry('中国'); await T.click('Modifier')
+  await openEntry('中国'); await T.click('', { selector: 'button[aria-label="Modifier"]' })
   await T.fill('.fields textarea', 'Chine (pays)', 0)
-  await T.waitText('Modification substantielle'); await T.click('Créer la nouvelle révision')
+  await T.waitText('Lecture, sens ou forme modifiés'); await T.click('Créer la nouvelle révision'); await T.click('Créer', { exact: true })
   await T.waitText('Chine (pays)')
   await restartKeepDay()
   const after = await hn(`return (await db.listEntries()).map(e=>e.simplified+'|'+e.meaning_fr)`)
@@ -146,7 +146,7 @@ async function main() {
     { importées: entries, etats_srs: states, apres_redemarrage: after, revisions_中国: hist })
 
   // AT-03
-  await tab('Carnet'); await T.click('＋ Ajouter'); await T.fill('input.bigin', '行')
+  await tab('Carnet'); await T.click('Ajouter un mot', { selector: 'button.fab' }); await T.fill('input.bigin', '行')
   await T.waitFor(`document.querySelectorAll('.proposal').length>=4`)
   const props行 = await T.js(`[...document.querySelectorAll('.proposal')].map(l=>l.innerText.split('\\n')[0])`)
   await T.js('history.back();true'); await T.sleep(300)
@@ -162,19 +162,19 @@ async function main() {
   await addWord('𪛖', { manual: { pinyin: 'xx1', meaning: 'test absent' } })
   await T.waitText('Tracé indisponible')
   const txt = await T.text()
-  await T.click('Supprimer…'); await T.click('Confirmer la suppression')
+  await T.click('', { selector: 'button[aria-label="Supprimer"]' }); await T.click('Supprimer', { exact: true })
   T.record('AT-05', txt.includes('Tracé indisponible pour ce caractère') && !txt.includes('Terminé —'), 'ressource absente → « Tracé indisponible », ni animation ni quiz')
 
   // ---------------- Jour 0 : 5 introductions Reading ; AT-11 double tap
   const ev0 = await eventCount()
   await home(); await T.click('Réviser')
-  await T.waitFor(`!!document.querySelector('.review .progress')`)
+  await T.waitFor(`!!document.querySelector('main.review')`)
   await T.click('Révéler'); await T.check('J’avais le bon sens'); await T.check('J’avais la bonne lecture')
   await T.js(`(()=>{const b=[...document.querySelectorAll('.grade')].find(b=>b.textContent.startsWith('Good'));b.click();b.click();return true})()`)
   await T.sleep(1500)
   const evAfterDouble = await eventCount()
   T.record('AT-11a', evAfterDouble - ev0 === 1, { evenements_ajoutes_par_double_tap: evAfterDouble - ev0 })
-  await T.click('Quitter'); await T.sleep(500)
+  await T.click('', { selector: 'button[aria-label="Quitter la séance"]' }); await T.sleep(500); if ((await T.text()).includes('Quitter sans noter')) await T.click('Quitter sans noter'); await T.sleep(500)
   const day0 = await runSession((skill) => 'good')
   const 学生 = (await entryBy('学生'))[0]
   const r0 = await stateOf(学生.id, 'reading')
@@ -189,7 +189,7 @@ async function main() {
   let at06 = null, at07 = null
   await home(); await T.click('Réviser')
   for (let n = 0; n < 20; n++) {
-    await T.waitFor(`document.body.innerText.includes('Séance terminée') || !!document.querySelector('.review .progress')`)
+    await T.waitFor(`document.body.innerText.includes('Séance terminée') || !!document.querySelector('main.review')`)
     if ((await T.text()).includes('Séance terminée')) break
     const label = await skillOf()
     if (!label.includes('Écriture')) { await T.click('Révéler'); await T.check('J’avais le bon sens'); await T.check('J’avais la bonne lecture'); await clickGrade('good'); continue }
@@ -208,13 +208,13 @@ async function main() {
       // AT-07 : entraînement guidé réussi APRÈS l'échec libre
       const wBefore = await stateOf(学生.id, 'writing')
       const pBefore = await hn(`return await db.practiceCount(${JSON.stringify(学生.id)})`)
-      await T.click('S’entraîner au tracé'); await T.click('✍ Entraînement guidé')
+      await T.click('S’entraîner au tracé'); await T.click('Guidé', { exact: true })
       await T.waitFor(`!!document.querySelector('.trainer .writer svg')`); await T.sleep(800)
       await T.js(`document.querySelector('.trainer .writer').scrollIntoView({block:'center'});true`); await T.sleep(500)
       const box = await T.js(`(()=>{const r=document.querySelector('.trainer .writer svg').getBoundingClientRect();return {l:r.left,t:r.top,s:r.width}})()`)
       const med = JSON.parse(readFileSync(new URL('../../public/strokes/学.json', import.meta.url), 'utf8')).medians
-      const sc = (box.s - 16) / 1024, yo = 124 * sc + 8
-      for (const m of med) { T.touchStroke(T.densify(m, 30).map(([x, y]) => [box.l + 8 + x * sc, box.t + box.s - yo - y * sc])); await T.sleep(500) }
+      const sc = (box.s - 24) / 1024, yo = 124 * sc + 12
+      for (const m of med) { T.touchStroke(T.densify(m, 30).map(([x, y]) => [box.l + 12 + x * sc, box.t + box.s - yo - y * sc])); await T.sleep(500) }
       await T.waitText('Terminé —', 6000).catch(() => {})
       const done = (await T.text()).includes('Terminé —')
       await T.sleep(500)
@@ -247,7 +247,7 @@ async function main() {
   // AT-09
   const snap = await hn(`const s=await services.loadSnapshot(); return {q:s.queue.map(i=>i.skill), blocked:s.counts.blockedAudio, audio:[...s.audio.values()]}`)
   await openEntry('学生')
-  const badge = await T.js(`document.querySelector('.badge')?.textContent`)
+  const badge = await T.js(`document.querySelector('.status-chip')?.textContent`)
   const listeningEvents = await hn(`return (await db.dumpAll()).review_events.filter(e=>e.skill==='listening').length`)
   T.record('AT-09', !snap.q.includes('listening') && snap.blocked > 0 && badge === 'prononciation non vérifiée' && listeningEvents === 0, { file: snap.q, bloques_audio: snap.blocked, badge, evenements_listening: listeningEvents })
 
@@ -279,7 +279,7 @@ async function main() {
   T.record('AT-12', cell === `${todayLocal} : ${distinct}`, { case_du_jour: cell, couples_distincts: distinct, entrainements_non_comptes: practices, jours_avec_again: againDays })
 
   // ---------------- AT-15 : séance réelle 10–20 exercices hors réseau (mots supplémentaires)
-  await tab('Carnet'); await T.click('Importer une liste')
+  await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
   await T.fill('textarea.import', '你好\n谢谢\n朋友\n喜欢\n吃饭\n今天\n明天\n汉语\n书\n水\n茶\n家\n')
   await T.click('Analyser'); await T.waitText('Aperçu (12 lignes)'); await T.click('Enregistrer 12'); await T.sleep(800)
   for (const w of ['你好', '谢谢', '朋友']) { await openEntry(w); await T.click('Marquer vérifiée'); await T.click('Oui, vérifiée'); await T.waitText('prononciation vérifiée (cette voix)') }
@@ -298,12 +298,12 @@ async function main() {
     { exercices: best.count, competences: [...new Set(best.skills)], duree_s: best.seconds, jour: bestDay, coherence: integ, mode_avion: T.sh('settings get global airplane_mode_on') })
 
   // ---------------- AT-13 : export / restauration sur installation vierge / JSON invalide
-  await T.click('', { selector: 'button.icon' }); await T.click('Exporter…'); await T.sleep(2500)
+  await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.click('Exporter le carnet'); await T.sleep(2500)
   sysTap('SAVE'); await T.waitText('Sauvegarde écrite', 10000)
   const fpExport = (await T.text()).match(/empreinte ([0-9a-f]{16})/)?.[1]
   const fname = `hanzinote-${new Date().toISOString().slice(0, 10)}.json`
   await T.freshInstall()
-  await T.click('', { selector: 'button.icon' }); await T.click('Restaurer…'); await T.sleep(2500)
+  await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.click('Restaurer…'); await T.sleep(2500)
   sysTap(fname); await T.waitText('Restaurer', 8000)
   await T.click('Restaurer', { exact: true }); await T.waitText('Restauration réussie', 15000)
   const fpRestore = (await T.text()).match(/Restauration réussie \(empreinte ([0-9a-f]{16})/)?.[1]
@@ -323,21 +323,21 @@ async function main() {
   const requested = T.sh(`dumpsys package ${T.PKG} | sed -n '/requested permissions/,/install permissions/p'`)
   await T.js('history.back();true'); await T.sleep(300)
   await T.restart()
-  await T.click('', { selector: 'button.icon' })
+  await T.click('', { selector: 'button[aria-label="Paramètres"]' })
   await T.check('Me rappeler'); await T.sleep(2500)
   sysTap("Don’t allow") || sysTap("Don't allow") || sysTap('DON’T ALLOW')
   await T.waitText('Permission refusée', 8000).catch(() => {})
   const refused = (await T.text()).includes('Permission refusée')
   const toggleOff = await T.js(`[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Me rappeler')).querySelector('input').checked===false`)
   await T.js('history.back();true'); await T.sleep(400)
-  const usable = (await T.text()).includes('Réviser') || (await T.text()).includes('Rien')
+  const usable = /Réviser|Séance terminée|à faire/.test(await T.text())
   T.sh(`pm grant ${T.PKG} android.permission.POST_NOTIFICATIONS`)
-  await T.click('', { selector: 'button.icon' }); await T.check('Me rappeler'); await T.sleep(2500)
+  await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.check('Me rappeler'); await T.sleep(2500)
   // Jour simulé où des révisions sont dues → replanification
   await setDay(30)
   const planned = await hn(`const r=await services.refreshReminder();return r.scheduledAt?r.scheduledAt.toISOString():r.reason`)
-  await T.js('history.back();true'); await T.sleep(300); await T.click('', { selector: 'button.icon' }); await T.sleep(800)
-  const info = await T.js(`[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Rappel quotidien')).innerText`)
+  await T.js('history.back();true'); await T.sleep(300); await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.sleep(800)
+  const info = await T.js(`[...document.querySelectorAll('section')].find(c=>c.textContent.includes('Rappel quotidien')).innerText`)
   const alarms = T.sh(`dumpsys alarm | grep -A3 'com.jonathan.hanzinote' | head -12`)
   T.record('AT-14', refused && toggleOff && usable && !requested.includes('SCHEDULE_EXACT_ALARM') && !Number.isNaN(Date.parse(planned)) && alarms.includes('com.jonathan.hanzinote'),
     { permission_avant_optin: permBefore, refus: refused, interrupteur_reste_off: toggleOff, app_utilisable: usable, exact_alarm_demandee: requested.includes('SCHEDULE_EXACT_ALARM'), planifie: planned, ecran: info.split('\n').slice(-1)[0], alarme_systeme: alarms.split('\n').filter(Boolean).slice(0, 6) })

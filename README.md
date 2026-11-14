@@ -28,6 +28,7 @@ scripts/android-debug.sh        # APK debug → appareil/émulateur adb + lancem
 VITE_E2E=1 scripts/android-debug.sh && node scripts/e2e/acceptance.mjs   # tests d'acceptation AT-01..15 sur Android
 node scripts/m0/spa-touch.mjs 1.0  # banc tactile Hanzi Writer (SP-A)
 scripts/android-release.sh      # APK release signé → release/ (clé : docs/RELEASE.md)
+node scripts/e2e/screenshots.mjs docs/screenshots/m3   # captures clair/sombre (app e2e avec données)
 ```
 
 Prérequis : Node ≥ 24 (testé 26.12), JDK 21, Android SDK (platform 36), `ANDROID_HOME` ou `~/Android/Sdk`.
@@ -41,9 +42,11 @@ src/domain/     logique pure et testée : fsrs (adapter ts-fsrs v6), reviewPolic
 src/adapters/   SQLite (repository + migrations), dictionnaire, traits, TTS, notifications, sélecteur SAF
 src/app/        services (instantané, notation transactionnelle, rappel), horloge
 src/ui/         écrans React (Aujourd'hui, Carnet, Ajout, Import, Fiche, Révision, Paramètres, Licences, Diagnostic)
-android/        projet Capacitor + plugins locaux Java : DocumentPicker (SAF), TtsInfo (moteur TTS)
+android/        projet Capacitor + plugins locaux Java : DocumentPicker (SAF), TtsInfo (moteur TTS), SystemTheme (Material You)
 scripts/        build des données, release, e2e, banc SP-A
 data/sources/   snapshots CFDICT / CC-CEDICT (+ SHA256SUMS)
 ```
+
+Interface : Material 3 Expressive / Material You, clair et sombre — [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md), captures dans `docs/screenshots/m3/`.
 
 Décisions, versions et licences : [`docs/REGISTER.md`](docs/REGISTER.md). Sauvegarde : [`docs/GUIDE_SAUVEGARDE.md`](docs/GUIDE_SAUVEGARDE.md).
