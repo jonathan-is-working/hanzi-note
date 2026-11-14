@@ -341,10 +341,13 @@ export async function isBlank(): Promise<boolean> {
  */
 export const replaceAllWith = exclusive(async (b: Backup) => {
   const db = await openDb()
-  const tables = ['practice_event', 'audio_qualification', 'review_event', 'skill_state', 'entry_revision', 'app_setting'] as const
+  const tables = ['practice_event', 'audio_qualification', 'review_event', 'skill_state', 'entry_revision', 'app_setting', 'scheduler_config'] as const
   await db.executeTransaction([
     ...tables.map((t) => ({ statement: `DELETE FROM ${t}` })),
-    ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c, 'INSERT OR IGNORE')),
+    ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c)),
+    // La configuration courante doit toujours exister (nouvelles cartes après restauration).
+    { statement: 'INSERT OR IGNORE INTO scheduler_config (id, library, library_version, model, config_json, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)',
+      values: [F.SCHEDULER_CONFIG_ID, F.SCHEDULER_LIBRARY, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, JSON.stringify(F.SCHEDULER_CONFIG), new Date().toISOString()] },
     ...b.entry_revisions.map((r) => insertTask('entry_revision', r)),
     ...b.skill_states.map((s) => insertTask('skill_state', s)),
     ...b.review_events.map((e) => insertTask('review_event', e)),

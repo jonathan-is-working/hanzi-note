@@ -84,18 +84,19 @@ export const airplane = (on) => sh(`cmd connectivity airplane-mode ${on ? 'enabl
 
 // ---------------------------------------------------------- tracés tactiles réels
 let cal = null
-/** Calibre device px ↔ CSS px en tapant dans un élément inerte. */
-export async function calibrate(selector) {
-  const r = await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height,dpr:devicePixelRatio}})()`)
-  await sleep(300)
-  const r2 = await js(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {l:r.left,t:r.top}})()`)
-  const pts = [[r2.l + r.w * 0.2, r2.t + r.h * 0.3], [r2.l + r.w * 0.7, r2.t + r.h * 0.6]].map(([x, y]) => [Math.round(x * r.dpr), Math.round(y * r.dpr)])
+/** Calibre device px ↔ CSS px via une couche plein écran temporaire (aucun bouton touché). */
+export async function calibrate() {
+  await js(`(()=>{const o=document.createElement('div');o.id='__calib';o.style.cssText='position:fixed;inset:0;z-index:99999;background:transparent;touch-action:none';document.body.appendChild(o);return true})()`)
+  const dpr = await js('devicePixelRatio'), vh = await js('innerHeight'), vw = await js('innerWidth')
+  const pts = [[vw * 0.25, vh * 0.35], [vw * 0.75, vh * 0.65]].map(([x, y]) => [Math.round(x * dpr), Math.round(y * dpr)])
   const seen = []
   for (const [x, y] of pts) {
-    await js(`window.__cal=null;document.addEventListener('pointerdown',e=>{window.__cal={x:e.clientX,y:e.clientY}},{once:true,capture:true});true`)
-    adb('shell', 'input', 'tap', String(x), String(y)); await sleep(400)
-    seen.push(await js('window.__cal'))
+    await js(`window.__cal=null;document.getElementById('__calib').addEventListener('pointerdown',e=>{window.__cal={x:e.clientX,y:e.clientY}},{once:true});true`)
+    adb('shell', 'input', 'tap', String(x), String(y)); await sleep(500)
+    const c = await js('window.__cal'); if (!c) throw new Error('calibration : tap non reçu')
+    seen.push(c)
   }
+  await js(`document.getElementById('__calib').remove();true`)
   const k = (pts[1][0] - pts[0][0]) / (seen[1].x - seen[0].x)
   cal = { k, ox: pts[0][0] - seen[0].x * k, oy: pts[0][1] - seen[0].y * k }
   return cal

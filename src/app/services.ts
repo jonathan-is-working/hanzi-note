@@ -56,7 +56,7 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
 /** Homophones stricts présents dans le carnet (même pinyin tonal, autre forme ou autre sens). */
 export function homophones(entries: EntryRevisionRow[], e: EntryRevisionRow): EntryRevisionRow[] {
   const k = toneKey(e.pinyin_canonical)
-  return entries.filter((x) => x.id !== e.id && toneKey(x.pinyin_canonical) === k)
+  return entries.filter((x) => x.entry_id !== e.entry_id && toneKey(x.pinyin_canonical) === k)
 }
 
 // ---------------------------------------------------------------- notation
