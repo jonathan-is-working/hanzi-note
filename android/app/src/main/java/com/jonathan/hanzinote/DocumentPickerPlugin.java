@@ -20,8 +20,13 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Sauvegarde HanziNote via Storage Access Framework (aucune permission de stockage).
- * createDocument : ACTION_CREATE_DOCUMENT puis écriture UTF-8 ("wt" = tronquer).
+ * createDocument : ACTION_CREATE_DOCUMENT, renvoie seulement l'URI.
+ * writeDocument  : écrit le contenu UTF-8 ("wt" = tronquer) dans l'URI obtenue.
  * openDocument   : ACTION_OPEN_DOCUMENT puis lecture UTF-8 (limite 32 Mo).
+ *
+ * Constat M0 : passer le contenu dans l'appel qui ouvre le sélecteur fait planter
+ * l'app (Capacitor sauvegarde les options de l'appel dans le Bundle d'état ;
+ * 2,9 Mo > limite Binder → TransactionTooLargeException). D'où deux appels.
  */
 @CapacitorPlugin(name = "DocumentPicker")
 public class DocumentPickerPlugin extends Plugin {
@@ -32,10 +37,6 @@ public class DocumentPickerPlugin extends Plugin {
     public void createDocument(PluginCall call) {
         String filename = call.getString("filename", "hanzinote-backup.json");
         String mimeType = call.getString("mimeType", "application/json");
-        if (call.getString("content") == null) {
-            call.reject("content manquant");
-            return;
-        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType);
@@ -50,14 +51,25 @@ public class DocumentPickerPlugin extends Plugin {
             call.reject("Annulé par l'utilisateur", "CANCELLED");
             return;
         }
-        Uri uri = result.getData().getData();
-        byte[] bytes = call.getString("content").getBytes(StandardCharsets.UTF_8);
-        try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+        JSObject ret = new JSObject();
+        ret.put("uri", result.getData().getData().toString());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void writeDocument(PluginCall call) {
+        String uriString = call.getString("uri");
+        String content = call.getString("content");
+        if (uriString == null || content == null) {
+            call.reject("uri ou content manquant");
+            return;
+        }
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        try (OutputStream out = getContext().getContentResolver().openOutputStream(Uri.parse(uriString), "wt")) {
             if (out == null) throw new IllegalStateException("flux de sortie nul");
             out.write(bytes);
             out.flush();
             JSObject ret = new JSObject();
-            ret.put("uri", uri.toString());
             ret.put("bytes", bytes.length);
             call.resolve(ret);
         } catch (Exception e) {

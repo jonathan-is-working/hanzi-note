@@ -1,12 +1,19 @@
 /**
- * Repository SQLite (SP-C) via @capacitor-community/sqlite 8.1.1.
- * Migrations gérées par l'application (table schema_migration), pas par le plugin.
+ * Repository SQLite via @capacitor-community/sqlite 8.1.1 (validé en M0, SP-C).
+ * Migrations gérées par l'application (table schema_migration).
+ *
+ * Constats M0 appliqués :
+ * - la connexion refuse une 2e transaction concurrente → toutes les écritures
+ *   passent par la file `exclusive` ;
+ * - événement + état dans UNE transaction (executeTransaction), idempotence sur event.id.
  */
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Backup, EntryRevisionRow, ReviewEventRow, SkillStateRow } from '../domain/backup'
+import type { AudioQualificationRow } from '../domain/audio'
+import * as F from '../domain/fsrs'
 
 export const DB_NAME = 'hanzinote'
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -55,19 +62,57 @@ CREATE INDEX IF NOT EXISTS idx_event_rev_skill ON review_event(entry_revision_id
 CREATE INDEX IF NOT EXISTS idx_event_local_date ON review_event(local_date);
 CREATE TABLE IF NOT EXISTS app_setting (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
 `,
+  2: `
+CREATE TABLE IF NOT EXISTS scheduler_config (
+  id TEXT PRIMARY KEY NOT NULL,
+  library TEXT NOT NULL, library_version TEXT NOT NULL, model TEXT NOT NULL,
+  config_json TEXT NOT NULL, created_at_utc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audio_qualification (
+  entry_revision_id TEXT NOT NULL REFERENCES entry_revision(id) ON DELETE RESTRICT,
+  voice_engine TEXT NOT NULL, voice_id TEXT NOT NULL, android_locale TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('verified','unavailable')),
+  audio_source TEXT NOT NULL CHECK (audio_source IN ('tts')),
+  verified_at_utc TEXT NOT NULL,
+  PRIMARY KEY (entry_revision_id, voice_engine, voice_id, android_locale)
+);
+CREATE TABLE IF NOT EXISTS practice_event (
+  id TEXT PRIMARY KEY NOT NULL,
+  entry_revision_id TEXT NOT NULL REFERENCES entry_revision(id) ON DELETE RESTRICT,
+  character TEXT NOT NULL,
+  activity TEXT NOT NULL CHECK (activity IN ('guided_strokes')),
+  mistakes INTEGER,
+  created_at_utc TEXT NOT NULL
+);
+`,
 }
 
 const sqlite = new SQLiteConnection(CapacitorSQLite)
 let conn: SQLiteDBConnection | null = null
+let opening: Promise<SQLiteDBConnection> | null = null
 
-export async function openDb(): Promise<SQLiteDBConnection> {
-  if (conn) return conn
-  const exists = (await sqlite.isConnection(DB_NAME, false)).result
-  conn = exists ? await sqlite.retrieveConnection(DB_NAME, false) : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
-  await conn.open()
-  await conn.execute('PRAGMA foreign_keys = ON;', false)
-  await migrate(conn)
-  return conn
+let writeQueue: Promise<unknown> = Promise.resolve()
+function exclusive<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
+  return (...args: A): Promise<R> => {
+    const next = writeQueue.then(() => fn(...args))
+    writeQueue = next.catch(() => undefined)
+    return next
+  }
+}
+
+export function openDb(): Promise<SQLiteDBConnection> {
+  if (conn) return Promise.resolve(conn)
+  opening ??= (async () => {
+    const exists = (await sqlite.isConnection(DB_NAME, false)).result
+    const c = exists ? await sqlite.retrieveConnection(DB_NAME, false) : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
+    await c.open()
+    await c.execute('PRAGMA foreign_keys = ON;', false)
+    await migrate(c)
+    conn = c
+    return c
+  })()
+  opening.catch(() => { opening = null })
+  return opening
 }
 
 async function migrate(db: SQLiteDBConnection) {
@@ -81,111 +126,230 @@ async function migrate(db: SQLiteDBConnection) {
       { statement: 'INSERT INTO schema_migration (version, applied_at_utc) VALUES (?, ?)', values: [v, new Date().toISOString()] },
     ])
   }
+  // Configuration du scheduler figée et identifiée (FR-SRS-02).
+  await db.run('INSERT OR IGNORE INTO scheduler_config (id, library, library_version, model, config_json, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)',
+    [F.SCHEDULER_CONFIG_ID, F.SCHEDULER_LIBRARY, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, JSON.stringify(F.SCHEDULER_CONFIG), new Date().toISOString()])
+}
+
+async function all<T>(sql: string, values: unknown[] = []): Promise<T[]> {
+  const db = await openDb()
+  return ((await db.query(sql, values)).values ?? []) as T[]
 }
 
 export async function schemaVersion(): Promise<number> {
-  const db = await openDb()
-  const r = await db.query('SELECT MAX(version) AS v FROM schema_migration')
-  return Number((r.values?.[0] as { v: number }).v)
+  return Number((await all<{ v: number }>('SELECT MAX(version) AS v FROM schema_migration'))[0]!.v)
 }
 
-export async function count(table: 'entry_revision' | 'skill_state' | 'review_event', where = '', values: unknown[] = []): Promise<number> {
-  const db = await openDb()
-  const r = await db.query(`SELECT COUNT(*) AS n FROM ${table} ${where}`, values)
-  return Number((r.values?.[0] as { n: number }).n)
+function insertTask(table: string, row: object, verb = 'INSERT') {
+  const cols = Object.keys(row)
+  return { statement: `${verb} INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, values: Object.values(row) as unknown[] }
 }
 
-export async function insertEntryWithStates(rev: EntryRevisionRow, states: SkillStateRow[]) {
+// ---------------------------------------------------------------- entrées
+
+export type NewEntry = Omit<EntryRevisionRow, 'id' | 'entry_id' | 'created_at_utc' | 'archived_at_utc'>
+
+function freshStates(revId: string, now: string): SkillStateRow[] {
+  return (['reading', 'writing', 'listening'] as const).map((skill) => ({
+    entry_revision_id: revId, skill, availability: 'not_introduced', scheduler_card_json: null, due_at_utc: null,
+    scheduler_library_version: F.SCHEDULER_LIBRARY_VERSION, scheduler_model: F.SCHEDULER_MODEL, scheduler_config_id: F.SCHEDULER_CONFIG_ID, updated_at_utc: now,
+  }))
+}
+
+function entryTasks(e: NewEntry, entryId: string = crypto.randomUUID()) {
+  const now = new Date().toISOString()
+  const rev: EntryRevisionRow = { ...e, id: crypto.randomUUID(), entry_id: entryId, created_at_utc: now, archived_at_utc: null }
+  return { rev, tasks: [insertTask('entry_revision', rev), ...freshStates(rev.id, now).map((s) => insertTask('skill_state', s))] }
+}
+
+/** Ajout d'une ou plusieurs entrées (import) en UNE transaction. */
+export const addEntries = exclusive(async (entries: NewEntry[]): Promise<EntryRevisionRow[]> => {
   const db = await openDb()
-  await db.executeTransaction([
-    insertTask('entry_revision', rev),
-    ...states.map((s) => insertTask('skill_state', s)),
-  ])
+  const built = entries.map((e) => entryTasks(e))
+  if (built.length) await db.executeTransaction(built.flatMap((b) => b.tasks))
+  return built.map((b) => b.rev)
+})
+
+export async function listEntries(): Promise<EntryRevisionRow[]> {
+  return all<EntryRevisionRow>('SELECT * FROM entry_revision WHERE archived_at_utc IS NULL ORDER BY created_at_utc, id')
+}
+
+export async function getEntry(revId: string): Promise<EntryRevisionRow | null> {
+  return (await all<EntryRevisionRow>('SELECT * FROM entry_revision WHERE id = ?', [revId]))[0] ?? null
+}
+
+export async function entryHistory(entryId: string): Promise<Array<EntryRevisionRow & { events: number }>> {
+  return all('SELECT r.*, (SELECT COUNT(*) FROM review_event e WHERE e.entry_revision_id = r.id) AS events FROM entry_revision r WHERE r.entry_id = ? ORDER BY r.created_at_utc', [entryId])
+}
+
+/** Modification non substantielle : notes seulement, SRS conservé. */
+export const updateNotes = exclusive(async (revId: string, notes: string | null) => {
+  const db = await openDb()
+  await db.run('UPDATE entry_revision SET notes = ? WHERE id = ?', [notes, revId])
+})
+
+/**
+ * Modification substantielle (FR-FLOW-03) : nouvelle révision d'entrée avec SRS
+ * réinitialisé ; l'ancienne est archivée avec son historique horodaté.
+ */
+export const reviseEntry = exclusive(async (oldRevId: string, next: NewEntry): Promise<EntryRevisionRow> => {
+  const db = await openDb()
+  const old = (await db.query('SELECT entry_id FROM entry_revision WHERE id = ? AND archived_at_utc IS NULL', [oldRevId])).values?.[0] as { entry_id: string } | undefined
+  if (!old) throw new Error('Entrée introuvable ou déjà archivée')
+  const built = entryTasks(next, old.entry_id)
+  await db.executeTransaction([{ statement: 'UPDATE entry_revision SET archived_at_utc = ? WHERE id = ?', values: [new Date().toISOString(), oldRevId] }, ...built.tasks])
+  return built.rev
+})
+
+/** Suppression confirmée : archivage si un historique existe (FK RESTRICT), sinon suppression physique. */
+export const deleteEntry = exclusive(async (revId: string): Promise<'archived' | 'deleted'> => {
+  const db = await openDb()
+  const res = await db.query('SELECT (SELECT COUNT(*) FROM review_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM practice_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM audio_qualification WHERE entry_revision_id = ?) AS n', [revId, revId, revId])
+  const hist = Number((res.values?.[0] as { n: number } | undefined)?.n ?? 0)
+  if (hist > 0) {
+    await db.run('UPDATE entry_revision SET archived_at_utc = ? WHERE id = ?', [new Date().toISOString(), revId])
+    return 'archived'
+  }
+  await db.executeTransaction([{ statement: 'DELETE FROM skill_state WHERE entry_revision_id = ?', values: [revId] }, { statement: 'DELETE FROM entry_revision WHERE id = ?', values: [revId] }])
+  return 'deleted'
+})
+
+// ---------------------------------------------------------------- SRS
+
+export async function listStates(): Promise<SkillStateRow[]> {
+  return all<SkillStateRow>('SELECT s.* FROM skill_state s JOIN entry_revision r ON r.id = s.entry_revision_id WHERE r.archived_at_utc IS NULL')
 }
 
 export async function getSkillState(revId: string, skill: string): Promise<SkillStateRow | null> {
-  const db = await openDb()
-  const r = await db.query('SELECT * FROM skill_state WHERE entry_revision_id = ? AND skill = ?', [revId, skill])
-  return (r.values?.[0] as SkillStateRow | undefined) ?? null
+  return (await all<SkillStateRow>('SELECT * FROM skill_state WHERE entry_revision_id = ? AND skill = ?', [revId, skill]))[0] ?? null
+}
+
+export async function reviewedOn(localDate: string): Promise<Set<string>> {
+  return new Set((await all<{ id: string }>('SELECT DISTINCT entry_revision_id AS id FROM review_event WHERE local_date = ?', [localDate])).map((r) => r.id))
+}
+
+/** Introductions du jour = couples (entrée, compétence) dont le PREMIER événement date d'aujourd'hui. */
+export async function introducedOn(localDate: string): Promise<number> {
+  return Number((await all<{ n: number }>('SELECT COUNT(*) AS n FROM (SELECT MIN(local_date) AS d FROM review_event GROUP BY entry_revision_id, skill) WHERE d = ?', [localDate]))[0]!.n)
+}
+
+export async function activityEvents(sinceLocalDate: string) {
+  return all<{ entry_revision_id: string; skill: string; local_date: string }>('SELECT entry_revision_id, skill, local_date FROM review_event WHERE local_date >= ?', [sinceLocalDate])
+}
+
+export async function eventsFor(revId: string): Promise<ReviewEventRow[]> {
+  return all<ReviewEventRow>('SELECT * FROM review_event WHERE entry_revision_id = ? ORDER BY reviewed_at_utc', [revId])
+}
+
+export async function practiceCount(revId: string): Promise<number> {
+  return Number((await all<{ n: number }>('SELECT COUNT(*) AS n FROM practice_event WHERE entry_revision_id = ?', [revId]))[0]!.n)
 }
 
 export type ReviewWriteResult = 'committed' | 'duplicate'
 
 /**
- * FR-SRS-03 / FR-DATA-01 : événement + nouvel état dans UNE transaction.
- * Idempotent sur event.id : une 2e soumission ne modifie rien.
+ * FR-SRS-03 / FR-DATA-01 : événement + nouvel état dans UNE transaction ;
+ * idempotent sur event.id. La compétence devient « active » (introduite).
  */
-export async function recordReview(event: ReviewEventRow, newState: Pick<SkillStateRow, 'scheduler_card_json' | 'due_at_utc' | 'updated_at_utc'>, opts: { injectFailure?: boolean } = {}): Promise<ReviewWriteResult> {
+export const recordReview = exclusive(async (event: ReviewEventRow, next: { scheduler_card_json: string; due_at_utc: string }): Promise<ReviewWriteResult> => {
   const db = await openDb()
-  const exists = async () => (await db.query('SELECT 1 FROM review_event WHERE id = ?', [event.id])).values?.length ?? 0
+  const exists = async () => ((await db.query('SELECT 1 FROM review_event WHERE id = ?', [event.id])).values?.length ?? 0) > 0
   if (await exists()) return 'duplicate'
   try {
     await db.executeTransaction([
       insertTask('review_event', event),
       {
-        statement: 'UPDATE skill_state SET scheduler_card_json = ?, due_at_utc = ?, updated_at_utc = ?, availability = ? WHERE entry_revision_id = ? AND skill = ?',
-        values: [newState.scheduler_card_json, newState.due_at_utc, newState.updated_at_utc, opts.injectFailure ? 'INVALID_FOR_TEST' : 'active', event.entry_revision_id, event.skill],
+        statement: "UPDATE skill_state SET scheduler_card_json = ?, due_at_utc = ?, updated_at_utc = ?, availability = 'active', scheduler_library_version = ?, scheduler_model = ?, scheduler_config_id = ? WHERE entry_revision_id = ? AND skill = ?",
+        values: [next.scheduler_card_json, next.due_at_utc, event.reviewed_at_utc, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, F.SCHEDULER_CONFIG_ID, event.entry_revision_id, event.skill],
       },
     ])
     return 'committed'
   } catch (e) {
-    // Double tap concurrent : l'autre appel a commité entre-temps.
     if (await exists()) return 'duplicate'
     throw e
   }
-}
+})
 
-/** Variante API explicite begin/run/commit pour tester le scénario de l'issue #700. */
-export async function recordReviewExplicitTx(event: ReviewEventRow, injectFailure: boolean) {
+/** Entraînement guidé : diagnostic seulement, ne touche JAMAIS skill_state (FR-RATE-02). */
+export const recordPractice = exclusive(async (revId: string, character: string, mistakes: number) => {
   const db = await openDb()
-  await db.beginTransaction()
-  try {
-    const t = insertTask('review_event', event)
-    await db.run(t.statement, t.values, false)
-    if (injectFailure) await db.run("UPDATE skill_state SET availability = 'INVALID_FOR_TEST' WHERE entry_revision_id = ?", [event.entry_revision_id], false)
-    await db.commitTransaction()
-  } catch (e) {
-    const active = (await db.isTransactionActive()).result
-    if (active) await db.rollbackTransaction()
-    throw Object.assign(e as Error, { txWasActiveAfterFailure: active })
+  await db.run('INSERT INTO practice_event (id, entry_revision_id, character, activity, mistakes, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)', [crypto.randomUUID(), revId, character, 'guided_strokes', mistakes, new Date().toISOString()])
+})
+
+/** Contrôle d'intégrité : pour chaque état, reps de la carte == nb d'événements de cette compétence. */
+export async function integrityCheck(): Promise<{ checked: number; mismatches: Array<{ entry_revision_id: string; skill: string; reps: number; events: number }> }> {
+  const rows = await all<{ entry_revision_id: string; skill: string; scheduler_card_json: string | null; events: number }>(
+    'SELECT s.entry_revision_id, s.skill, s.scheduler_card_json, (SELECT COUNT(*) FROM review_event e WHERE e.entry_revision_id = s.entry_revision_id AND e.skill = s.skill) AS events FROM skill_state s')
+  const mismatches = []
+  for (const r of rows) {
+    const reps = r.scheduler_card_json ? F.deserializeCard(r.scheduler_card_json).reps : 0
+    if (reps !== Number(r.events)) mismatches.push({ entry_revision_id: r.entry_revision_id, skill: r.skill, reps, events: Number(r.events) })
   }
+  return { checked: rows.length, mismatches }
 }
 
-export async function dumpAll(): Promise<Pick<Backup, 'entry_revisions' | 'skill_states' | 'review_events'>> {
+// ---------------------------------------------------------------- audio
+
+export async function listAudioQualifications(): Promise<AudioQualificationRow[]> {
+  return all<AudioQualificationRow>('SELECT * FROM audio_qualification')
+}
+
+export const setAudioQualification = exclusive(async (row: AudioQualificationRow) => {
   const db = await openDb()
-  const q = async <T,>(sql: string) => ((await db.query(sql)).values ?? []) as T[]
+  const t = insertTask('audio_qualification', row, 'INSERT OR REPLACE')
+  await db.run(t.statement, t.values)
+})
+
+export const clearAudioQualification = exclusive(async (revId: string, v: { voice_engine: string; voice_id: string; android_locale: string }) => {
+  const db = await openDb()
+  await db.run('DELETE FROM audio_qualification WHERE entry_revision_id = ? AND voice_engine = ? AND voice_id = ? AND android_locale = ?', [revId, v.voice_engine, v.voice_id, v.android_locale])
+})
+
+// ---------------------------------------------------------------- paramètres
+
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  const r = (await all<{ value_json: string }>('SELECT value_json FROM app_setting WHERE key = ?', [key]))[0]
+  return r ? (JSON.parse(r.value_json) as T) : fallback
+}
+
+export const setSetting = exclusive(async (key: string, value: unknown) => {
+  const db = await openDb()
+  await db.run('INSERT OR REPLACE INTO app_setting (key, value_json) VALUES (?, ?)', [key, JSON.stringify(value)])
+})
+
+// ---------------------------------------------------------------- sauvegarde
+
+export async function dumpAll(): Promise<Omit<Backup, 'format' | 'format_version' | 'exported_at_utc' | 'schema_version'>> {
   return {
-    entry_revisions: await q<EntryRevisionRow>('SELECT * FROM entry_revision'),
-    skill_states: await q<SkillStateRow>('SELECT * FROM skill_state'),
-    review_events: await q<ReviewEventRow>('SELECT * FROM review_event'),
+    entry_revisions: await all('SELECT * FROM entry_revision'),
+    skill_states: await all('SELECT * FROM skill_state'),
+    review_events: await all('SELECT * FROM review_event'),
+    audio_qualifications: await all('SELECT * FROM audio_qualification'),
+    practice_events: await all('SELECT * FROM practice_event'),
+    scheduler_configs: await all('SELECT * FROM scheduler_config'),
+    settings: await all('SELECT * FROM app_setting'),
   }
 }
 
 export async function isBlank(): Promise<boolean> {
-  return (await count('entry_revision')) === 0 && (await count('review_event')) === 0
+  return Number((await all<{ n: number }>('SELECT (SELECT COUNT(*) FROM entry_revision) + (SELECT COUNT(*) FROM review_event) AS n'))[0]!.n) === 0
 }
 
-/** FR-BACKUP-02 : restauration sur base vierge, en une transaction. */
-export async function restoreIntoBlank(b: Backup) {
-  if (!(await isBlank())) throw new Error('Base non vierge : restauration refusée (P0)')
+/**
+ * Restauration (FR-BACKUP-02) : effacement + chargement en UNE transaction ;
+ * en cas d'échec, rollback → état précédent intact.
+ */
+export const replaceAllWith = exclusive(async (b: Backup) => {
   const db = await openDb()
+  const tables = ['practice_event', 'audio_qualification', 'review_event', 'skill_state', 'entry_revision', 'app_setting'] as const
   await db.executeTransaction([
+    ...tables.map((t) => ({ statement: `DELETE FROM ${t}` })),
+    ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c, 'INSERT OR IGNORE')),
     ...b.entry_revisions.map((r) => insertTask('entry_revision', r)),
     ...b.skill_states.map((s) => insertTask('skill_state', s)),
     ...b.review_events.map((e) => insertTask('review_event', e)),
+    ...b.audio_qualifications.map((a) => insertTask('audio_qualification', a)),
+    ...b.practice_events.map((p) => insertTask('practice_event', p)),
+    ...b.settings.map((s) => insertTask('app_setting', s)),
   ])
-}
-
-/** Réservé au banc d'essai M0. */
-export async function wipeForProbe() {
-  const db = await openDb()
-  await db.executeTransaction([{ statement: 'DELETE FROM review_event' }, { statement: 'DELETE FROM skill_state' }, { statement: 'DELETE FROM entry_revision' }])
-}
-
-function insertTask(table: string, row: object) {
-  const cols = Object.keys(row)
-  return {
-    statement: `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-    values: Object.values(row) as unknown[],
-  }
-}
+})

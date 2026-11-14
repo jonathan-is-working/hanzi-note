@@ -1,18 +1,31 @@
-/** Port StrokeTrainer : données de traits locales (sous-ensemble Arphic, cf. manifest.json). */
+/**
+ * Port StrokeTrainer : données de traits locales (hanzi-writer-data, Arphic PL),
+ * servies depuis public/strokes par la WebView — jamais de réseau.
+ */
 import type { CharDataLoaderFn, CharacterJson } from 'hanzi-writer'
-import manifest from '../assets/strokes/manifest.json'
+import dataManifest from '../assets/data-manifest.json'
 
-const modules = import.meta.glob<{ default: CharacterJson }>(['../assets/strokes/*.json', '!../assets/strokes/manifest.json'])
+export const STROKE_DATA_MANIFEST = dataManifest.strokes
 
-export const STROKE_DATA_MANIFEST = manifest as { source: string; version: string; files: Record<string, string> }
+let index: Set<string> | null = null
+let loading: Promise<Set<string>> | null = null
 
-export function hasStrokeData(ch: string): boolean {
-  return ch in STROKE_DATA_MANIFEST.files
+/** Charge la liste des caractères couverts (une fois). */
+export function loadStrokeIndex(): Promise<Set<string>> {
+  loading ??= fetch('/strokes/index.json').then((r) => r.json() as Promise<string>).then((s) => (index = new Set(s)))
+  return loading
 }
 
-/** charDataLoader compatible Hanzi Writer ; jamais de réseau. */
+/** Synchrone après loadStrokeIndex() ; false tant que l'index n'est pas chargé. */
+export function hasStrokeData(ch: string): boolean {
+  return index?.has(ch) ?? false
+}
+
+const cache = new Map<string, Promise<CharacterJson>>()
 export const loadCharData: CharDataLoaderFn = (ch, onLoad, onError) => {
-  const loader = modules[`../assets/strokes/${ch}.json`]
-  if (!hasStrokeData(ch) || !loader) { onError(new Error(`Tracé indisponible : ${ch}`)); return }
-  loader().then((m) => onLoad(m.default), onError)
+  void loadStrokeIndex().then((idx) => {
+    if (!idx.has(ch)) { onError(new Error(`Tracé indisponible : ${ch}`)); return }
+    if (!cache.has(ch)) cache.set(ch, fetch(`/strokes/${encodeURIComponent(ch)}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<CharacterJson> }))
+    cache.get(ch)!.then(onLoad, (e) => { cache.delete(ch); onError(e) })
+  })
 }
