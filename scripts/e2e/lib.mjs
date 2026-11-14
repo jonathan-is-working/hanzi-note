@@ -55,7 +55,7 @@ export async function waitText(s, timeout = 8000) { return waitFor(`document.bod
 
 /** Clique le premier bouton (ou label) dont le texte commence par `label`. */
 export async function click(label, { exact = false, selector = 'button', timeout = 6000 } = {}) {
-  const expr = `(()=>{const els=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(b=>!b.disabled&&b.offsetParent!==null);const t=${JSON.stringify(label)};const b=els.find(b=>${exact ? 'b.textContent.trim()===t' : 'b.textContent.trim().startsWith(t)'});if(!b)return false;b.scrollIntoView({block:'center'});b.click();return true})()`
+  const expr = `(()=>{const els=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(b=>!b.disabled&&b.getClientRects().length>0);const t=${JSON.stringify(label)};const b=els.find(b=>${exact ? 'b.textContent.trim()===t' : 'b.textContent.trim().startsWith(t)'});if(!b)return false;b.scrollIntoView({block:'center'});b.click();return true})()`
   await waitFor(expr, timeout)
   await sleep(250)
 }

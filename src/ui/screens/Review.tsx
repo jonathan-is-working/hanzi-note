@@ -10,6 +10,8 @@ import { AudioButton } from '../components/AudioButton'
 import { GradeBar } from '../components/GradeBar'
 import { StrokeTrainer } from '../components/StrokeTrainer'
 import { WritingCanvas } from '../components/WritingCanvas'
+import { Dialog, Progress } from '../m3/components'
+import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
 const SKILL_FR: Record<Skill, string> = { reading: 'Lecture', writing: 'Écriture de mémoire', listening: 'Écoute' }
@@ -47,13 +49,12 @@ export function ReviewScreen() {
   const isDone = snap !== null && i >= snap.queue.length
   useEffect(() => { if (isDone) void reload() }, [isDone, reload])
 
-  if (!snap) return <p className="muted">Préparation de la séance…</p>
+  if (!snap) return <main className="page no-nav" aria-busy="true"><p className="body-m on-variant" style={{ paddingTop: 'calc(var(--safe-top) + 24px)' }}>Préparation de la séance…</p></main>
   const queue = snap.queue
-  const finished = i >= queue.length
   const item = queue[i]
   const entry = item && snap.entries.find((e) => e.id === item.entry_revision_id)
 
-  const next = () => { setI((n) => n + 1); setCommitted(false); setStarted(false); setError(null); eventId.current = crypto.randomUUID(); pending.current = null }
+  const next = () => { setI((n) => n + 1); setCommitted(false); setStarted(false); setError(null); eventId.current = crypto.randomUUID(); pending.current = null; window.scrollTo(0, 0) }
 
   const commit = async (o: Outcome) => {
     if (!entry || !item || busy) return
@@ -64,54 +65,68 @@ export function ReviewScreen() {
       setResults((r) => [...r, o.grade]); setCommitted(true)
       if (item.skill !== 'writing') next()
     } catch (e) {
-      setError(`Note NON enregistrée : ${String((e as Error).message ?? e)}`)
+      setError(`Note non enregistrée : ${String((e as Error).message ?? e)}`)
     } finally { setBusy(false) }
   }
 
   const quit = async (asAgain: boolean) => {
+    setQuitAsk(false)
     if (asAgain && entry && item && !committed) await commit({ grade: 'again', solutionRevealedEarly: true, autonomyDeclared: false, exerciseType: `${item.skill}_abandoned` })
     await reload(); back()
   }
 
-  if (finished) {
+  if (isDone) {
     const by = (g: Grade) => results.filter((r) => r === g).length
     return (
-      <section className="card">
-        <h2>Séance terminée</h2>
-        <p>{results.length} épreuve(s) : {by('again')} Again · {by('hard')} Hard · {by('good')} Good · {by('easy')} Easy</p>
-        <p className="muted small">Les mots revus aujourd’hui reviendront lors d’une prochaine séance, même si l’algorithme les juge dus plus tôt.</p>
-        <button className="primary" onClick={() => void quit(false)}>Retour</button>
-      </section>
+      <main className="page no-nav screen-enter" style={{ paddingTop: 'calc(var(--safe-top) + 32px)' }}>
+        <section className="hero" style={{ textAlign: 'center' }}>
+          <Icon name="check_circle" size={48} />
+          <h1 className="headline-m emph" style={{ margin: '8px 0' }}>Séance terminée</h1>
+          <p className="body-l" style={{ margin: 0 }}>{results.length} épreuve(s) · {by('again')} Again · {by('hard')} Hard · {by('good')} Good · {by('easy')} Easy</p>
+        </section>
+        <p className="body-m on-variant" style={{ margin: '16px 4px' }}>Les mots revus aujourd’hui reviendront lors d’une prochaine séance, même si l’algorithme les juge dus plus tôt.</p>
+        <button className="btn filled m block" onClick={() => void quit(false)}>Retour</button>
+      </main>
     )
   }
-  if (!entry || !item) return <p className="error">Entrée introuvable.</p>
+  if (!entry || !item) return <main className="page no-nav"><p className="error-box body-m">Entrée introuvable.</p></main>
 
   const props: ExerciseProps = { entry, item, snap, voiceName, busy, committed, onStarted: () => setStarted(true), onGrade: (o) => void commit(o), onNext: next }
   return (
-    <section className="review">
-      <div className="progress">
-        <span>{i + 1} / {queue.length} · {SKILL_FR[item.skill]}{item.kind === 'new' ? ' · nouveau' : ''}</span>
-        <button onClick={() => (started && !committed ? setQuitAsk(true) : void quit(false))}>Quitter</button>
-      </div>
-      <div className="bar"><span style={{ width: `${(i / queue.length) * 100}%` }} /></div>
-      {quitAsk && (
-        <div className="confirm">
-          <p>Cette épreuve est commencée. La noter « Again » ?</p>
-          <button className="danger" onClick={() => void quit(true)}>Noter Again et quitter</button>{' '}
-          <button onClick={() => void quit(false)}>Quitter sans noter</button>{' '}
-          <button onClick={() => setQuitAsk(false)}>Continuer</button>
+    <>
+      <header className="topbar">
+        <div className="row">
+          <button className="icon-btn" aria-label="Quitter la séance" onClick={() => (started && !committed ? setQuitAsk(true) : void quit(false))}><Icon name="close" /></button>
+          <h1 className="title-m emph">{SKILL_FR[item.skill]}{item.kind === 'new' ? ' · nouveau' : ''}</h1>
+          <span className="label-l on-variant tnum" style={{ padding: '0 12px' }}>{i + 1} / {queue.length}</span>
         </div>
-      )}
-      {error && <div className="error">{error} <button onClick={() => pending.current && void commit(pending.current)}>Réessayer</button></div>}
-      {item.skill === 'reading' && <ReadingExercise key={i} {...props} />}
-      {item.skill === 'listening' && <ListeningExercise key={i} {...props} />}
-      {item.skill === 'writing' && <WritingExercise key={i} {...props} />}
-    </section>
+        <div className="review-head"><Progress value={i} max={queue.length} label="Progression de la séance" /></div>
+      </header>
+      <main className="page no-nav review">
+        {error && <div className="error-box body-m" role="alert" style={{ marginBottom: 12 }}>{error} <button className="btn text s" onClick={() => pending.current && void commit(pending.current)}>Réessayer</button></div>}
+        {item.skill === 'reading' && <ReadingExercise key={i} {...props} />}
+        {item.skill === 'listening' && <ListeningExercise key={i} {...props} />}
+        {item.skill === 'writing' && <WritingExercise key={i} {...props} />}
+      </main>
+      <Dialog open={quitAsk} onClose={() => setQuitAsk(false)} icon="help" title="Quitter la séance ?"
+        actions={<>
+          <button className="btn text s" onClick={() => setQuitAsk(false)}>Continuer</button>
+          <button className="btn text s" onClick={() => void quit(false)}>Quitter sans noter</button>
+          <button className="btn danger-text s" onClick={() => void quit(true)}>Noter Again et quitter</button>
+        </>}>
+        Cette épreuve est commencée. Vous pouvez la noter « Again » ou quitter sans rien enregistrer pour elle.
+      </Dialog>
+    </>
   )
 }
 
 function Meaning({ e }: { e: EntryRevisionRow }) {
-  return <>{e.meaning_fr ?? e.meaning_en}{e.meaning_fr && e.meaning_en ? <span className="muted small"> · EN : {e.meaning_en}</span> : null}</>
+  // Sens français prioritaire ; l'anglais n'apparaît qu'en secours (lisibilité de la révélation).
+  return <span className="body-l" style={{ maxWidth: '40ch' }}>{e.meaning_fr ?? <>EN : {e.meaning_en}</>}</span>
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return <label className="check-row body-l"><input type="checkbox" name={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
 }
 
 /** FR-REV-01 : forme → sens + lecture, révélation puis déclaration. */
@@ -122,22 +137,25 @@ function ReadingExercise({ entry, snap, voiceName, busy, onStarted, onGrade }: E
   const [readingOk, setReadingOk] = useState(false)
   const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
   return (
-    <div className="exercise">
-      <p className="muted">Rappelez le <b>sens</b> et la <b>lecture</b> (pinyin avec tons), puis révélez.</p>
-      <div className="prompt-hz" lang="zh-CN">{entry.simplified}</div>
+    <div className="exercise stack">
+      <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Rappelez le <b>sens</b> et la <b>lecture</b> (pinyin avec tons), puis révélez.</p>
+      <div className="prompt-hz hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 96 : 64 }}>{entry.simplified}</div>
       {!revealed ? (
-        <div className="row center"><button className="primary big" onClick={() => reveal(false)}>Révéler</button><button onClick={() => reveal(true)}>Je ne sais pas</button></div>
+        <div className="reveal-actions">
+          <button className="btn filled m" onClick={() => reveal(false)}><Icon name="visibility" />Révéler</button>
+          <button className="btn outlined m" onClick={() => reveal(true)}>Je ne sais pas</button>
+        </div>
       ) : (
         <>
           <div className="answer-box">
-            <div className="py-l">{toMarked(entry.pinyin_canonical, ' ')}</div>
-            <div><Meaning e={entry} /></div>
-            <AudioButton text={entry.simplified} voiceName={voiceName} status={snap.audio.get(entry.id) ?? 'unverified'} />
+            <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
+            <Meaning e={entry} />
+            <div className="row-wrap" style={{ justifyContent: 'center', marginTop: 8 }}><AudioButton text={entry.simplified} voiceName={voiceName} status={snap.audio.get(entry.id) ?? 'unverified'} /></div>
           </div>
           {!early && (
-            <div className="checks">
-              <label><input type="checkbox" checked={meaningOk} onChange={(e) => setMeaningOk(e.target.checked)} /> J’avais le bon sens (pas seulement « je reconnais le mot »)</label>
-              <label><input type="checkbox" checked={readingOk} onChange={(e) => setReadingOk(e.target.checked)} /> J’avais la bonne lecture, tons compris</label>
+            <div className="card" style={{ padding: 4 }}>
+              <Check label="J’avais le bon sens (pas seulement « je reconnais le mot »)" checked={meaningOk} onChange={setMeaningOk} />
+              <Check label="J’avais la bonne lecture, tons compris" checked={readingOk} onChange={setReadingOk} />
             </div>
           )}
           <GradeBar busy={busy} allowed={allowedGrades({ skill: 'reading', solutionRevealedEarly: early, recallCorrect: meaningOk && readingOk })}
@@ -153,32 +171,40 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
   const [revealed, setRevealed] = useState(false)
   const [early, setEarly] = useState(false)
   const [ok, setOk] = useState(false)
+  const [audioErr, setAudioErr] = useState<string | null>(null)
   const verified = snap.audio.get(entry.id) === 'verified'
   const homos = homophones(snap.entries, entry)
-  const play = () => void speak(entry.simplified, voiceName)
+  // Constat : une voix annoncée « hors ligne » peut ne pas avoir ses données installées → échec sans réseau.
+  const play = () => { speak(entry.simplified, voiceName).then(() => setAudioErr(null), () => setAudioErr('Lecture impossible : données de la voix absentes ou réseau requis. Installez la voix chinoise hors ligne dans les réglages Android, ou quittez sans noter.')) }
   useEffect(() => { if (verified) play() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!verified) return (
-    <div className="exercise">
-      <p className="note">Écoute indisponible : audio à vérifier (la voix a peut-être changé). Aucune note n’est enregistrée.</p>
-      <button onClick={onNext}>Passer</button>
+    <div className="exercise stack">
+      <p className="note body-m"><Icon name="hearing" size={20} />Écoute indisponible : audio à vérifier (la voix a peut-être changé). Aucune note n’est enregistrée.</p>
+      <button className="btn tonal m" onClick={onNext}><Icon name="skip_next" />Passer</button>
     </div>
   )
   const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
   return (
-    <div className="exercise">
-      <p className="muted">Écoutez, identifiez le <b>mot</b> et son <b>sens</b>, puis révélez.</p>
-      <div className="row center"><button className="big" onClick={play}>🔊 Réécouter</button></div>
+    <div className="exercise stack">
+      <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Écoutez, identifiez le <b>mot</b> et son <b>sens</b>, puis révélez.</p>
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '32px 0' }}>
+        <button className="btn tonal l" onClick={play} aria-label="Réécouter"><Icon name="volume_up" />Réécouter</button>
+      </div>
+      {audioErr && <p className="error-box body-m" role="alert" style={{ margin: 0 }}>{audioErr}</p>}
       {!revealed ? (
-        <div className="row center"><button className="primary big" onClick={() => reveal(false)}>Révéler</button><button onClick={() => reveal(true)}>Je n’ai pas compris</button></div>
+        <div className="reveal-actions">
+          <button className="btn filled m" onClick={() => reveal(false)}><Icon name="visibility" />Révéler</button>
+          <button className="btn outlined m" onClick={() => reveal(true)}>Je n’ai pas compris</button>
+        </div>
       ) : (
         <>
           <div className="answer-box">
-            <div className="prompt-hz small-hz" lang="zh-CN">{entry.simplified}</div>
-            <div className="py-l">{toMarked(entry.pinyin_canonical, ' ')}</div>
-            <div><Meaning e={entry} /></div>
-            {homos.length > 0 && <p className="note small">Homophones également acceptés : {homos.map((h) => `${h.simplified} (${h.meaning_fr ?? h.meaning_en ?? '?'})`).join(' ; ')}</p>}
+            <span className="hz-l" lang="zh-CN" translate="no">{entry.simplified}</span>
+            <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
+            <Meaning e={entry} />
+            {homos.length > 0 && <p className="body-s on-variant" style={{ margin: '8px 0 0' }}>Homophones également acceptés : {homos.map((h) => `${h.simplified} (${h.meaning_fr ?? h.meaning_en ?? '?'})`).join(' ; ')}</p>}
           </div>
-          {!early && <div className="checks"><label><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> J’ai identifié le mot{homos.length ? ' (ou un homophone listé)' : ''} <b>et</b> son sens</label></div>}
+          {!early && <div className="card" style={{ padding: 4 }}><Check label={`J’ai identifié le mot${homos.length ? ' (ou un homophone listé)' : ''} et son sens`} checked={ok} onChange={setOk} /></div>}
           <GradeBar busy={busy} allowed={allowedGrades({ skill: 'listening', solutionRevealedEarly: early, recallCorrect: ok })}
             onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: 'listening_recall' })} />
         </>
@@ -197,44 +223,51 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
   const [early, setEarly] = useState(false)
   const [crit, setCrit] = useState({ allPresent: false, shapeOk: false, noHint: true, orderOk: false })
   const [train, setTrain] = useState(false)
-  const set = (k: keyof typeof crit) => (e: { target: { checked: boolean } }) => setCrit((c) => ({ ...c, [k]: e.target.checked }))
+  const set = (k: keyof typeof crit) => (v: boolean) => setCrit((c) => ({ ...c, [k]: v }))
   useEffect(() => { if (rec.strokes.length) onStarted() }, [rec.strokes.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="exercise">
-      <p className="muted">Écrivez de mémoire, sans aide{zones > 1 ? ` (${zones} caractères, une case chacun)` : ''} :</p>
-      <div className="answer-box"><div className="py-l">{toMarked(entry.pinyin_canonical, ' ')}</div><div><Meaning e={entry} /></div></div>
+    <div className="exercise stack">
+      <div className="prompt-card answer-box">
+        <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
+        <Meaning e={entry} />
+      </div>
+      <p className="body-s on-variant" style={{ margin: 0, textAlign: 'center' }}>Écrivez de mémoire, sans aide{zones > 1 ? ` · ${zones} caractères, une case chacun` : ''}</p>
       <div className={rec.locked ? 'compare' : ''}>
-        <WritingCanvas zones={zones} state={rec} setState={setRec} />
-        {rec.locked && <div className="target" lang="zh-CN">{entry.simplified}</div>}
+        <div><WritingCanvas zones={zones} state={rec} setState={setRec} />{rec.locked && <p className="caption body-s" style={{ margin: '4px 0 0' }}>Votre réponse (figée)</p>}</div>
+        {rec.locked && <div><div className="target" lang="zh-CN" translate="no">{entry.simplified}</div><p className="caption body-s" style={{ margin: '4px 0 0' }}>Réponse attendue</p></div>}
       </div>
       {!rec.locked ? (
-        <div className="row">
-          <button onClick={() => setRec(R.undo)} disabled={!rec.strokes.length}>↶ Trait</button>
-          <button onClick={() => setRec(R.clear)} disabled={!rec.strokes.length}>Effacer</button>
-          <button className="primary" disabled={!rec.strokes.length} onClick={() => setRec(R.lock)}>J’ai terminé</button>
-          <button onClick={() => { setEarly(true); setRec(R.lock); onStarted() }}>Voir la réponse (= Again)</button>
-        </div>
+        <>
+          <div className="btn-group">
+            <button className="btn outlined s" onClick={() => setRec(R.undo)} disabled={!rec.strokes.length}><Icon name="undo" />Trait</button>
+            <button className="btn outlined s" onClick={() => setRec(R.clear)} disabled={!rec.strokes.length}><Icon name="ink_eraser" />Effacer</button>
+          </div>
+          <div className="reveal-actions">
+            <button className="btn filled m" disabled={!rec.strokes.length} onClick={() => setRec(R.lock)}><Icon name="check" />J’ai terminé</button>
+            <button className="btn text s" onClick={() => { setEarly(true); setRec(R.lock); onStarted() }}>Voir la réponse (= Again)</button>
+          </div>
+        </>
       ) : !committed ? (
         <>
           {!early && (
-            <div className="checks">
-              <label><input type="checkbox" checked={crit.allPresent} onChange={set('allPresent')} /> Tous les caractères sont présents</label>
-              <label><input type="checkbox" checked={crit.shapeOk} onChange={set('shapeOk')} /> Forme globale correcte</label>
-              <label><input type="checkbox" checked={crit.noHint} onChange={set('noHint')} /> Aucun indice utilisé</label>
-              <label><input type="checkbox" checked={crit.orderOk} onChange={set('orderOk')} /> Ordre des traits jugé correct (si je sais l’évaluer)</label>
+            <div className="card" style={{ padding: 4 }}>
+              <Check label="Tous les caractères sont présents" checked={crit.allPresent} onChange={set('allPresent')} />
+              <Check label="Forme globale correcte" checked={crit.shapeOk} onChange={set('shapeOk')} />
+              <Check label="Aucun indice utilisé" checked={crit.noHint} onChange={set('noHint')} />
+              <Check label="Ordre des traits jugé correct (si je sais l’évaluer)" checked={crit.orderOk} onChange={set('orderOk')} />
             </div>
           )}
-          <p className="muted small">{crit.orderOk && !early ? 'Rappel manuscrit autoévalué ; ordre des traits jugé correct par vous, non vérifié par l’application.' : 'Rappel manuscrit autoévalué ; ordre non vérifié.'}</p>
+          <p className="body-s on-variant" style={{ margin: 0, textAlign: 'center' }}>{crit.orderOk && !early ? 'Rappel manuscrit autoévalué ; ordre jugé correct par vous, non vérifié par l’application.' : 'Rappel manuscrit autoévalué ; ordre non vérifié.'}</p>
           <GradeBar busy={busy} allowed={allowedGrades({ skill: 'writing', solutionRevealedEarly: early, writing: crit })}
             onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: crit.orderOk ? 'writing_free_recall_order_self_checked' : 'writing_free_recall' })} />
         </>
       ) : (
-        <div className="card">
-          <p className="ok">Note enregistrée. Un entraînement maintenant ne la modifiera pas.</p>
-          {train ? <StrokeTrainer text={entry.simplified} onPracticeComplete={(ch, m) => void db.recordPractice(entry.id, ch, m)} />
-            : <button onClick={() => setTrain(true)}>S’entraîner au tracé (sans effet sur la note)</button>}
-          <div className="row"><button className="primary" onClick={onNext}>Suivant</button></div>
+        <div className="stack">
+          <p className="note body-m" style={{ margin: 0 }}><Icon name="check_circle" size={20} />Note enregistrée. Un entraînement maintenant ne la modifiera pas.</p>
+          {train ? <div className="card"><StrokeTrainer text={entry.simplified} onPracticeComplete={(ch, m) => void db.recordPractice(entry.id, ch, m)} /></div>
+            : <button className="btn tonal m" onClick={() => setTrain(true)}><Icon name="gesture" />S’entraîner au tracé (sans effet sur la note)</button>}
+          <button className="btn filled m" onClick={onNext}>Suivant</button>
         </div>
       )}
     </div>
