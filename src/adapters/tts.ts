@@ -7,8 +7,16 @@ export interface VoiceInfo { index: number; name: string; lang: string; localSer
 
 const TtsInfo = registerPlugin<{ getEngineInfo(): Promise<{ defaultEngine: string; engines: Array<{ name: string; label: string }> }> }>('TtsInfo')
 
-export async function listVoices(): Promise<VoiceInfo[]> {
-  const { voices } = await TextToSpeech.getSupportedVoices()
+/**
+ * Constat M5 : juste après l'installation, le plugin 8.0.2 lève une NullPointerException
+ * (tts.getVoices() == null) tant que le moteur n'est pas initialisé → on réessaie.
+ */
+export async function listVoices(attempts = 8): Promise<VoiceInfo[]> {
+  let voices: Awaited<ReturnType<typeof TextToSpeech.getSupportedVoices>>['voices'] = []
+  for (let i = 0; ; i++) {
+    try { voices = (await TextToSpeech.getSupportedVoices()).voices; break }
+    catch (e) { if (i >= attempts - 1) throw e; await new Promise((r) => setTimeout(r, 400 * (i + 1))) }
+  }
   return voices.map((v, index) => ({ index, name: v.voiceURI, lang: v.lang, localService: v.localService, isDefault: v.default }))
 }
 

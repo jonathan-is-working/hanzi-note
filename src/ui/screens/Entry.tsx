@@ -14,6 +14,7 @@ import { toNewEntry } from '../draft'
 import { useApp } from '../AppContext'
 
 const SKILL_FR = { reading: 'Lecture', writing: 'Écriture', listening: 'Écoute' } as const
+const STATUS_FR: Record<string, string> = { new: 'nouveau', learning: 'apprentissage', review: 'révision', relearning: 'réapprentissage' }
 
 function stateLabel(s: SkillStateRow | undefined, e: EntryRevisionRow, audioOk: boolean) {
   if (!hasMeaning(e)) return 'bloqué : sens non défini'
@@ -21,11 +22,11 @@ function stateLabel(s: SkillStateRow | undefined, e: EntryRevisionRow, audioOk: 
   if (!s?.scheduler_card_json) return 'pas encore introduit'
   const c = F.deserializeCard(s.scheduler_card_json)
   const due = new Date(s.due_at_utc!)
-  return `${c.scheduleStatus} · ${c.reps} révision(s), ${c.lapses} oubli(s) · prochaine ${due <= now() ? 'maintenant' : due.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`
+  return `${STATUS_FR[c.scheduleStatus] ?? c.scheduleStatus} · ${c.reps} révision(s), ${c.lapses} oubli(s) · prochaine ${due <= now() ? 'maintenant' : due.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`
 }
 
 export function EntryScreen({ id }: { id: string }) {
-  const { snap, reload, back, toast, push } = useApp()
+  const { snap, reload, back, toast, replace } = useApp()
   const [entry, setEntry] = useState<EntryRevisionRow | null>(null)
   const [history, setHistory] = useState<Array<EntryRevisionRow & { events: number }>>([])
   const [practice, setPractice] = useState(0)
@@ -46,7 +47,7 @@ export function EntryScreen({ id }: { id: string }) {
   const states = snap?.states.filter((s) => s.entry_revision_id === entry.id) ?? []
   const audio = snap?.audio.get(entry.id) ?? 'unverified'
   const source = JSON.parse(entry.source_json) as SourceInfo
-  const homos = (snap?.entries ?? []).filter((x) => x.id !== entry.id && toneKey(x.pinyin_canonical) === toneKey(entry.pinyin_canonical))
+  const homos = (snap?.entries ?? []).filter((x) => x.entry_id !== entry.entry_id && toneKey(x.pinyin_canonical) === toneKey(entry.pinyin_canonical))
   const archived = entry.archived_at_utc !== null
 
   const run = (fn: () => Promise<void>) => async () => { setBusy(true); try { await fn() } catch (e) { toast(`Erreur : ${String((e as Error).message ?? e)}`) } finally { setBusy(false); setConfirm(null) } }
@@ -70,7 +71,7 @@ export function EntryScreen({ id }: { id: string }) {
     // Provenance : on garde la proposition d'origine et on marque les champs modifiés.
     const src: SourceInfo = { ...source, confidence: 'user', edited_fields: [...new Set([...source.edited_fields, 'edited_after_creation'])] }
     const rev = await db.reviseEntry(entry.id, { ...next, source_json: JSON.stringify(src) })
-    await reload(); setEditing(null); toast('Nouvelle révision créée ; ancien historique conservé'); back(); push({ name: 'entry', id: rev.id })
+    await reload(); setEditing(null); toast('Nouvelle révision créée ; ancien historique conservé'); replace({ name: 'entry', id: rev.id })
   })
 
   const del = run(async () => {

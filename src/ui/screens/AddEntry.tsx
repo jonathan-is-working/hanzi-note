@@ -9,7 +9,7 @@ import { useApp } from '../AppContext'
 
 /** FR-FLOW-01 : saisir un mot complet → choisir/corriger une proposition → enregistrer. */
 export function AddEntryScreen({ initialWord }: { initialWord?: string }) {
-  const { snap, reload, back, push, toast } = useApp()
+  const { snap, reload, back, replace, toast } = useApp()
   const [word, setWord] = useState(initialWord ?? '')
   const [sugg, setSugg] = useState<Suggestions | null>(null)
   const [selected, setSelected] = useState<Proposal | null>(null)
@@ -37,7 +37,7 @@ export function AddEntryScreen({ initialWord }: { initialWord?: string }) {
     setBusy(true); setErr(null)
     try {
       const [rev] = await addEntries([entry])
-      await reload(); toast(`« ${rev!.simplified} » enregistré`); back(); push({ name: 'entry', id: rev!.id })
+      await reload(); toast(`« ${rev!.simplified} » enregistré`); replace({ name: 'entry', id: rev!.id })
     } catch (e) { setErr(String((e as Error).message ?? e)) } finally { setBusy(false) }
   }
 

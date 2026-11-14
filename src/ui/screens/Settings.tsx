@@ -65,11 +65,14 @@ function BackupCard({ reload, toast, entries }: CardProps & { entries: number })
     setBusy(true)
     try {
       await db.replaceAllWith(preview.backup)
-      const [a, b] = [await fingerprint(preview.backup), await fingerprint(await db.dumpAll())]
-      if (a !== b) throw new Error(`empreinte différente après restauration (${a} ≠ ${b})`)
-      await reload(); void refreshReminder().catch(() => undefined)
-      toast(`Restauration réussie (empreinte ${a})`); setPreview(null)
-    } catch (e) { toast(`Restauration échouée, carnet précédent intact : ${String((e as Error).message ?? e)}`) } finally { setBusy(false) }
+    } catch (e) {
+      toast(`Restauration annulée, carnet précédent intact : ${String((e as Error).message ?? e)}`); setBusy(false); return
+    }
+    // La transaction est commitée : on vérifie, et on dit la vérité si l'empreinte diffère.
+    const [a, b] = [await fingerprint(preview.backup), await fingerprint(await db.dumpAll())]
+    await reload(); void refreshReminder().catch(() => undefined)
+    toast(a === b ? `Restauration réussie (empreinte ${a})` : `Restauré, mais le contenu diffère du fichier (${a} ≠ ${b}). Gardez le fichier de sauvegarde.`)
+    setPreview(null); setBusy(false)
   }
 
   return (

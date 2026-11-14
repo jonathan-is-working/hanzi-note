@@ -9,6 +9,8 @@ interface Ctx {
   route: Route
   push: (r: Route) => void
   back: () => void
+  /** Remplace l'écran courant (pas d'entrée d'historique). */
+  replace: (r: Route) => void
   resetTo: (r: Route) => void
   snap: Snapshot | null
   error: string | null
@@ -30,9 +32,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToast] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
 
+  // Seul le résultat du DERNIER rechargement lancé est appliqué (les réponses peuvent arriver dans le désordre).
+  const seq = useRef(0)
   const reload = useCallback(async () => {
-    try { const s = await loadSnapshot(); setSnap(s); setError(null); return s }
-    catch (e) { setError(String((e as Error).message ?? e)); return null }
+    const mine = ++seq.current
+    try { const s = await loadSnapshot(); if (mine === seq.current) { setSnap(s); setError(null) } return s }
+    catch (e) { if (mine === seq.current) setError(String((e as Error).message ?? e)); return null }
   }, [])
 
   useEffect(() => {
@@ -46,13 +51,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const push = useCallback((r: Route) => { history.pushState(null, ''); setStack((s) => [...s, r]) }, [])
   const back = useCallback(() => history.back(), [])
+  const replace = useCallback((r: Route) => setStack((s) => [...s.slice(0, -1), r]), [])
   const resetTo = useCallback((r: Route) => {
     setStack((s) => { if (s.length > 1) history.go(-(s.length - 1)); return [r] })
   }, [])
   const toast = useCallback((m: string) => { setToast(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 3500) }, [])
 
   return (
-    <AppCtx.Provider value={{ route: stack.at(-1)!, push, back, resetTo, snap, error, reload, toast }}>
+    <AppCtx.Provider value={{ route: stack.at(-1)!, push, back, replace, resetTo, snap, error, reload, toast }}>
       {children}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </AppCtx.Provider>

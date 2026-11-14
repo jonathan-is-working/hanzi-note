@@ -18,15 +18,16 @@ async function restartKeepDay() { await T.restart(); await setDay(dayOffset) }
 const entryBy = (simplified) => hn(`return (await db.listEntries()).filter(e=>e.simplified===${JSON.stringify(simplified)})`)
 const stateOf = (revId, skill) => hn(`return await db.getSkillState(${JSON.stringify(revId)}, ${JSON.stringify(skill)})`)
 const eventCount = () => hn(`return (await db.dumpAll()).review_events.length`)
-async function home() {
-  for (let i = 0; i < 10; i++) {
-    if (await T.js(`!!document.querySelector('.tabs')`)) { await T.click('Aujourd’hui', { exact: true }); return }
+async function home() { await tab('Aujourd’hui') }
+async function tab(name) {
+  for (let i = 0; i < 12; i++) {
+    if (await T.js(`!!document.querySelector('.tabs')`)) { await T.click(name, { exact: true }); return }
     if (await T.js(`!!document.querySelector('.review .progress')`)) { await T.click('Quitter', { exact: true }); await T.sleep(300); if ((await T.text()).includes('Quitter sans noter')) await T.click('Quitter sans noter'); continue }
     await T.js('history.back();true'); await T.sleep(350)
   }
 }
 async function openEntry(simplified) {
-  await T.click('Carnet', { exact: true })
+  await tab('Carnet')
   await T.waitFor(`[...document.querySelectorAll('.entries li .hz')].some(e=>e.textContent===${JSON.stringify(simplified)})`)
   await T.js(`[...document.querySelectorAll('.entries li')].find(li=>li.querySelector('.hz').textContent===${JSON.stringify(simplified)}).click();true`)
   await T.waitFor(`document.querySelector('.hz-xl')?.textContent===${JSON.stringify(simplified)}`)
@@ -34,7 +35,7 @@ async function openEntry(simplified) {
 
 /** Ajoute un mot : choisit la proposition dont le texte contient `pick` (ou la 1re). */
 async function addWord(word, { pick = null, manual = null } = {}) {
-  await T.click('Carnet', { exact: true }); await T.click('＋ Ajouter')
+  await tab('Carnet'); await T.click('＋ Ajouter')
   await T.fill('input.bigin', word)
   await T.waitFor(`document.querySelectorAll('.proposal').length>0`, 8000)
   if (manual) {
@@ -102,11 +103,12 @@ async function clickGrade(g) {
 // ------------------------------------------------------------ scénarios
 async function main() {
   T.airplane(true)
+  T.sh('rm -f /sdcard/Download/hanzinote-* /sdcard/Download/zz-invalide.json')
   await T.freshInstall()
   await setDay(0)
   const device = { model: T.adb('shell', 'getprop', 'ro.product.model'), android: T.adb('shell', 'getprop', 'ro.build.version.release'), sdk: T.adb('shell', 'getprop', 'ro.build.version.sdk'), webview: await T.js('navigator.userAgent'), airplane: T.sh('settings get global airplane_mode_on') }
   console.log('appareil', device)
-  await T.calibrate('.top h1')
+  console.log('calibration', await T.calibrate())
 
   // AT-01
   await T.waitText('Votre carnet est vide')
@@ -125,7 +127,7 @@ async function main() {
   await T.js('history.back();true'); await T.sleep(300)
 
   // AT-02
-  await T.click('Carnet', { exact: true }); await T.click('Importer une liste')
+  await tab('Carnet'); await T.click('Importer une liste')
   await T.fill('textarea.import', '学生\n\n老师\n中国\n')
   await T.click('Analyser'); await T.waitText('Aperçu (3 lignes)')
   await T.click('Enregistrer 3')
@@ -144,7 +146,7 @@ async function main() {
     { importées: entries, etats_srs: states, apres_redemarrage: after, revisions_中国: hist })
 
   // AT-03
-  await T.click('Carnet', { exact: true }); await T.click('＋ Ajouter'); await T.fill('input.bigin', '行')
+  await tab('Carnet'); await T.click('＋ Ajouter'); await T.fill('input.bigin', '行')
   await T.waitFor(`document.querySelectorAll('.proposal').length>=4`)
   const props行 = await T.js(`[...document.querySelectorAll('.proposal')].map(l=>l.innerText.split('\\n')[0])`)
   await T.js('history.back();true'); await T.sleep(300)
@@ -277,7 +279,7 @@ async function main() {
   T.record('AT-12', cell === `${todayLocal} : ${distinct}`, { case_du_jour: cell, couples_distincts: distinct, entrainements_non_comptes: practices, jours_avec_again: againDays })
 
   // ---------------- AT-15 : séance réelle 10–20 exercices hors réseau (mots supplémentaires)
-  await T.click('Carnet', { exact: true }); await T.click('Importer une liste')
+  await tab('Carnet'); await T.click('Importer une liste')
   await T.fill('textarea.import', '你好\n谢谢\n朋友\n喜欢\n吃饭\n今天\n明天\n汉语\n书\n水\n茶\n家\n')
   await T.click('Analyser'); await T.waitText('Aperçu (12 lignes)'); await T.click('Enregistrer 12'); await T.sleep(800)
   for (const w of ['你好', '谢谢', '朋友']) { await openEntry(w); await T.click('Marquer vérifiée'); await T.click('Oui, vérifiée'); await T.waitText('prononciation vérifiée (cette voix)') }
@@ -317,7 +319,7 @@ async function main() {
     { empreinte_export: fpExport, empreinte_restauree: fpRestore, coherence: integ2.checked, invalide_rejete_sans_perte: before === afterInvalid })
 
   // ---------------- AT-14 : rappels
-  const permBefore = T.sh(`dumpsys package ${T.PKG} | grep -A1 'android.permission.POST_NOTIFICATIONS' | head -3`)
+  const permBefore = T.sh(`dumpsys package ${T.PKG} | grep 'POST_NOTIFICATIONS: granted' | head -1`).trim()
   const requested = T.sh(`dumpsys package ${T.PKG} | sed -n '/requested permissions/,/install permissions/p'`)
   await T.js('history.back();true'); await T.sleep(300)
   await T.restart()
@@ -331,10 +333,14 @@ async function main() {
   const usable = (await T.text()).includes('Réviser') || (await T.text()).includes('Rien')
   T.sh(`pm grant ${T.PKG} android.permission.POST_NOTIFICATIONS`)
   await T.click('', { selector: 'button.icon' }); await T.check('Me rappeler'); await T.sleep(2500)
+  // Jour simulé où des révisions sont dues → replanification
+  await setDay(30)
+  const planned = await hn(`const r=await services.refreshReminder();return r.scheduledAt?r.scheduledAt.toISOString():r.reason`)
+  await T.js('history.back();true'); await T.sleep(300); await T.click('', { selector: 'button.icon' }); await T.sleep(800)
   const info = await T.js(`[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Rappel quotidien')).innerText`)
-  const alarms = T.sh(`dumpsys alarm | grep -B2 -A6 '${T.PKG}' | head -30`)
-  T.record('AT-14', refused && toggleOff && usable && !requested.includes('SCHEDULE_EXACT_ALARM') && /prochain|aucune échéance/.test(info),
-    { permission_avant_optin: permBefore, refus: refused, interrupteur_reste_off: toggleOff, app_utilisable: usable, exact_alarm_demandee: requested.includes('SCHEDULE_EXACT_ALARM'), etat: info.split('\n').slice(-1)[0], alarme_systeme: alarms.split('\n').slice(0, 8) })
+  const alarms = T.sh(`dumpsys alarm | grep -A3 'com.jonathan.hanzinote' | head -12`)
+  T.record('AT-14', refused && toggleOff && usable && !requested.includes('SCHEDULE_EXACT_ALARM') && !Number.isNaN(Date.parse(planned)) && alarms.includes('com.jonathan.hanzinote'),
+    { permission_avant_optin: permBefore, refus: refused, interrupteur_reste_off: toggleOff, app_utilisable: usable, exact_alarm_demandee: requested.includes('SCHEDULE_EXACT_ALARM'), planifie: planned, ecran: info.split('\n').slice(-1)[0], alarme_systeme: alarms.split('\n').filter(Boolean).slice(0, 6) })
 
   mkdirSync('docs/acceptance', { recursive: true })
   writeFileSync('docs/acceptance/results.json', JSON.stringify({ at: new Date().toISOString(), device, voice, results: T.allResults() }, null, 2) + '\n')
