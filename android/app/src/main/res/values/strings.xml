@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HanziNote</string>
+    <string name="title_activity_main">HanziNote</string>
+    <string name="package_name">com.jonathan.hanzinote</string>
+    <string name="custom_url_scheme">com.jonathan.hanzinote</string>
+</resources>

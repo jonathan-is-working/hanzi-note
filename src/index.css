@@ -1,0 +1,4 @@
+:root { --line: #c9c9c9; --btn: #f3f3f3; --accent: #b0302a; --ink: #111; --paper: #fffdf7; color: #111; background: #fff;
+  font-family: system-ui, "Noto Sans CJK SC", sans-serif; -webkit-tap-highlight-color: transparent; }
+@media (prefers-color-scheme: dark) { :root { --line: #555; --btn: #2a2a2a; --ink: #f2f2f2; --paper: #1d1d1b; color: #eee; background: #121212; } }
+body { margin: 0; background: inherit; overscroll-behavior: none; }
