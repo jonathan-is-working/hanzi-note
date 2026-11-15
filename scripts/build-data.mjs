@@ -14,6 +14,7 @@ const SHARDS = 64
 const sha = (b) => createHash('sha256').update(b).digest('hex')
 export const shardOf = (word) => word.codePointAt(0) % SHARDS
 
+const ALL_ROWS = []
 function parseU8(text, sourceId) {
   const shards = Array.from({ length: SHARDS }, () => ({}))
   let n = 0
@@ -23,6 +24,7 @@ function parseU8(text, sourceId) {
     if (!m) return
     const [, trad, simp, pinyin, gloss] = m
     ;(shards[shardOf(simp)][simp] ??= []).push([trad, pinyin, gloss.split('/').filter(Boolean).join(' ; '), `${sourceId}:L${i + 1}`])
+    ALL_ROWS.push({ sourceId, simp, pinyin, segs: gloss.split('/').filter(Boolean) })
     n++
   })
   return { shards, n }
@@ -48,6 +50,27 @@ const ceBuf = execFileSync('unzip', ['-p', zip, 'cedict_ts.u8'], { maxBuffer: 64
 const ce = parseU8(ceBuf.toString('utf8'), 'cedict')
 writeShards('public/dict/cedict', ce.shards)
 manifest.dictionaries.cedict = { source_id: 'cedict', source_release: '2026-11-14T02:25:17Z', file: zip, sha256: sha(readFileSync(zip)), entries: ce.n, license: 'CC BY-SA 4.0', url: 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', lang: 'en', modification: 'Reformatage en fragments JSON (clé = simplifié) ; gloses inchangées, « / » remplacé par « ; ».' }
+
+// --- Index inverses (import JSON : pinyin seul ou traduction seule → caractères)
+// Clés identiques à domain/pinyin.searchKey et à dictionary.frKey.
+const pyKey = (p) => p.toLowerCase().replace(/u:|v/g, 'ü').replace(/[1-5\s'·-]/g, '')
+const frKey = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
+const frVariants = (k) => [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')].filter((x, i, a) => x.length >= 2 && x.length <= 40 && a.indexOf(x) === i)
+const bucket = (k) => (/^[a-z]/.test(k) ? k[0] : '_')
+function writeIndex(dir, map) {
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
+  const shards = {}
+  for (const [k, v] of map) (shards[bucket(k)] ??= {})[k] = v
+  for (const [b, o] of Object.entries(shards)) writeFileSync(join(dir, `${b}.json`), JSON.stringify(o))
+}
+const py = new Map(), fr = new Map()
+const add = (m, k, simp, pinyin) => { const l = m.get(k) ?? m.set(k, []).get(k); if (!l.some((x) => x[0] === simp && x[1] === pinyin) && l.length < 40) l.push([simp, pinyin]) }
+for (const r of ALL_ROWS) {
+  add(py, pyKey(r.pinyin), r.simp, r.pinyin)
+  if (r.sourceId === 'cfdict') for (const seg of r.segs) for (const k of frVariants(frKey(seg))) add(fr, k, r.simp, r.pinyin)
+}
+writeIndex('public/dict/by-pinyin', py)
+writeIndex('public/dict/by-fr', fr)
 
 // --- Traits
 const require = createRequire(import.meta.url)

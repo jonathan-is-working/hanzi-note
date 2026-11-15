@@ -43,8 +43,11 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
   const [entries, states, quals, voice] = await Promise.all([db.listEntries(), db.listStates(), db.listAudioQualifications(), currentVoice()])
   const today = localDateOf(now).local_date
   const [reviewedToday, introducedTodayCount] = await Promise.all([db.reviewedOn(today), db.introducedOn(today)])
-  const audio = new Map(entries.map((e) => [e.id, audioStatus(quals, e.id, voice)]))
-  const verified = new Set([...audio].filter(([, s]) => s === 'verified').map(([id]) => id))
+  // Décision utilisateur (D22) : pas de vérification de prononciation ; l'écoute est disponible
+  // dès qu'une voix chinoise est choisie.
+  void quals; void audioStatus
+  const audio = new Map<string, AudioStatus>(entries.map((e) => [e.id, voice ? 'verified' : 'unavailable']))
+  const verified = new Set(voice ? entries.map((e) => e.id) : [])
   const { queue, counts } = buildQueue({
     entries: entries.map((e) => ({ id: e.id, created_at_utc: e.created_at_utc, hasMeaning: hasMeaning(e) })),
     states: states.map((s) => ({ entry_revision_id: s.entry_revision_id, skill: s.skill as Skill, availability: s.availability as never, due_at_utc: s.due_at_utc, hasCard: s.scheduler_card_json !== null })),

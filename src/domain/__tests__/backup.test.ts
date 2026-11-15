@@ -22,7 +22,7 @@ describe('validateBackup', () => {
     expect(r.ok).toBe(false)
   })
   it('rejette une version de schéma différente', () => {
-    expect(validateBackup(JSON.stringify(valid()), 3).ok).toBe(false)
+    expect(validateBackup(JSON.stringify(valid()), 1).ok).toBe(false)
   })
   it('rejette une référence orpheline', () => {
     const b = valid(); b.review_events[0]!.entry_revision_id = '99999999-9999-4999-8999-999999999999'

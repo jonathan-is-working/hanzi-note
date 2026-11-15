@@ -3,7 +3,7 @@ import { loadSnapshot, type Snapshot } from '../app/services'
 
 export type Route =
   | { name: 'today' } | { name: 'notebook' } | { name: 'add'; word?: string } | { name: 'import' }
-  | { name: 'entry'; id: string } | { name: 'review' } | { name: 'settings' } | { name: 'licenses' } | { name: 'diagnostic' }
+  | { name: 'entry'; id: string } | { name: 'review' } | { name: 'settings' } | { name: 'licenses' } | { name: 'training' }
 
 interface Ctx {
   route: Route

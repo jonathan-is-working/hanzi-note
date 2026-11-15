@@ -11,7 +11,7 @@ import { EntryScreen } from './ui/screens/Entry'
 import { ReviewScreen } from './ui/screens/Review'
 import { SettingsScreen } from './ui/screens/Settings'
 import { LicensesScreen } from './ui/screens/Licenses'
-import { DiagnosticScreen } from './ui/screens/Diagnostic'
+import { TrainingScreen } from './ui/screens/Training'
 
 function Shell() {
   const { route, resetTo, error } = useApp()
@@ -35,7 +35,7 @@ function Shell() {
         {route.name === 'review' && <ReviewScreen />}
         {route.name === 'settings' && <SettingsScreen />}
         {route.name === 'licenses' && <LicensesScreen />}
-        {route.name === 'diagnostic' && <DiagnosticScreen />}
+        {route.name === 'training' && <TrainingScreen />}
       </Fragment>
       {tab && <NavBar current={route.name as 'today' | 'notebook'} onNavigate={(t) => resetTo({ name: t })} />}
     </div>

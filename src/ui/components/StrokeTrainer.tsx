@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
-import { Icon } from '../m3/Icon'
 import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/strokes'
+import { Icon } from '../m3/Icon'
 
 /**
- * Démonstration (FR-STROKE-03) et entraînement guidé (FR-STROKE-04).
- * N'émet AUCUNE note SRS ; onPracticeComplete sert au diagnostic (guided_strokes).
- * Paramètres issus de SP-A (voir docs/m0) ; leniency par défaut 1.0.
+ * Tracé : Animation (ordre et sens), Guidé (contour visible, indice après 2 erreurs),
+ * Libre (aucun modèle : le trait du doigt reste affiché, un trait faux est retiré).
+ * Dans les deux quiz, un trait refusé ne fait jamais avancer. Aucune note SRS.
  */
 export const GUIDED_LENIENCY = 1.0
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined
+type Mode = 'animate' | 'guided' | 'free'
 
-export function StrokeTrainer({ text, onPracticeComplete }: { text: string; onPracticeComplete?: (ch: string, mistakes: number) => void }) {
+export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate' }: { text: string; onPracticeComplete?: (ch: string, mistakes: number) => void; initialMode?: Mode }) {
   const chars = [...text].filter((c) => /\p{Script=Han}/u.test(c))
   const [ch, setCh] = useState(chars[0] ?? '')
-  const [mode, setMode] = useState<'animate' | 'quiz'>('animate')
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
@@ -28,42 +29,44 @@ export function StrokeTrainer({ text, onPracticeComplete }: { text: string; onPr
     const el = host.current
     if (!el || !ready || !ch) return
     el.innerHTML = ''
-    if (!hasStrokeData(ch)) { setStatus('Tracé indisponible pour ce caractère : ni animation ni entraînement guidé.'); return }
+    setStatus('')
+    if (!hasStrokeData(ch)) { setStatus('Tracé indisponible pour ce caractère.'); return }
     const size = Math.min(280, window.innerWidth - 80)
     const w = HanziWriter.create(el, ch, {
       width: size, height: size, padding: 12, charDataLoader: loadCharData,
-      strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'), drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
-      showCharacter: mode === 'animate', showOutline: mode === 'animate',
+      strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'),
+      drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
+      showCharacter: mode === 'animate', showOutline: mode !== 'free',
       strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: 28,
     })
-    if (mode === 'animate') {
-      setStatus('Démonstration : ordre et direction des traits. Aucune note.')
-      void w.animateCharacter()
-    } else {
-      setStatus('Entraînement guidé : un trait refusé ne fait pas avancer. Ce n’est pas une preuve de mémoire.')
-      void w.quiz({
-        leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, showHintAfterMisses: false,
-        highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
-        onComplete: (d) => { setStatus(`Terminé — ${d.totalMistakes} refus. (Entraînement, sans effet sur la révision.)`); onDone.current?.(ch, d.totalMistakes) },
-      })
-    }
+    if (mode === 'animate') void w.animateCharacter()
+    else void w.quiz({
+      leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
+      showHintAfterMisses: mode === 'guided' ? 2 : false,
+      onComplete: (d) => { setStatus(d.totalMistakes ? `Terminé · ${d.totalMistakes} erreur(s)` : 'Terminé sans erreur'); onDone.current?.(ch, d.totalMistakes) },
+    })
     return () => { el.innerHTML = '' }
   }, [ch, mode, ready, run])
 
-  if (!chars.length) return <p className="body-m on-variant">Aucun caractère chinois.</p>
+  if (!chars.length) return null
+  const pick = (m: Mode) => { setMode(m); setRun((r) => r + 1) }
   return (
     <div className="trainer">
       {chars.length > 1 && (
         <div className="cbg" role="group" aria-label="Caractère">
-          {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => setCh(c)}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
+          {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => { setCh(c); setRun((r) => r + 1) }}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
         </div>
       )}
       <div className="cbg" role="group" aria-label="Mode">
-        <button aria-pressed={mode === 'animate'} onClick={() => { setMode('animate'); setRun((r) => r + 1) }}><Icon name="play_arrow" size={18} />Animation</button>
-        <button aria-pressed={mode === 'quiz'} onClick={() => { setMode('quiz'); setRun((r) => r + 1) }}><Icon name="gesture" size={18} />Guidé</button>
+        <button aria-pressed={mode === 'animate'} onClick={() => pick('animate')}><Icon name="play_arrow" size={18} />Animation</button>
+        <button aria-pressed={mode === 'guided'} onClick={() => pick('guided')}>Guidé</button>
+        <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>Libre</button>
       </div>
       <div ref={host} className="writer" />
-      <p className="body-s on-variant" role="status" style={{ margin: 0, textAlign: 'center' }}>{status}</p>
+      <div className="row-wrap" style={{ justifyContent: 'center', minHeight: 40 }}>
+        {status && <span className="body-m on-variant" role="status">{status}</span>}
+        <button className="btn text s" onClick={() => setRun((r) => r + 1)}><Icon name="replay" />Recommencer</button>
+      </div>
     </div>
   )
 }

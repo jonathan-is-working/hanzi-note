@@ -1,5 +1,6 @@
 /** Port Dictionary : fragments locaux CFDICT (fr) + CC-CEDICT (en), servis par la WebView. */
-import type { DictRow } from '../domain/lexicon'
+import { mergeRows, type DictRow, type Proposal } from '../domain/lexicon'
+import { normalizeUserPinyin, searchKey, toneKey } from '../domain/pinyin'
 import dataManifest from '../assets/data-manifest.json'
 
 export const DICTIONARY_MANIFEST = dataManifest.dictionaries
@@ -29,4 +30,53 @@ export async function lookup(word: string): Promise<DictRow[]> {
     }
   }
   return out
+}
+
+// ---------------------------------------------------------------- recherche inverse (import JSON)
+
+type Index = Record<string, Array<[string, string]>>
+const idxCache = new Map<string, Promise<Index>>()
+function indexShard(kind: 'by-pinyin' | 'by-fr', key: string): Promise<Index> {
+  const b = /^[a-z]/.test(key) ? key[0]! : '_'
+  const k = `${kind}/${b}`
+  if (!idxCache.has(k)) {
+    const p = fetch(`/dict/${k}.json`).then((r) => (r.ok ? (r.json() as Promise<Index>) : {}))
+    p.catch(() => idxCache.delete(k)); idxCache.set(k, p)
+  }
+  return idxCache.get(k)!
+}
+
+/** Clé française : identique à scripts/build-data.mjs (frKey). */
+export const frKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
+
+async function proposalsFor(cands: Array<[string, string]>, keep: (p: Proposal) => boolean, limit: number): Promise<Proposal[]> {
+  const out: Proposal[] = []
+  for (const simp of new Set(cands.map((c) => c[0]))) {
+    const wanted = new Set(cands.filter((c) => c[0] === simp).map((c) => toneKey(c[1])))
+    for (const p of mergeRows(await lookup(simp))) if (wanted.has(toneKey(p.pinyin_numbered)) && keep(p)) out.push(p)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+/** Pinyin seul (avec ou sans tons) → couples (caractère, pinyin, sens). Tons fournis = filtre strict. */
+export async function lookupByPinyin(pinyin: string, limit = 12): Promise<Proposal[]> {
+  const key = searchKey(pinyin)
+  if (!key) return []
+  const cands = (await indexShard('by-pinyin', key))[key] ?? []
+  const hasTones = /[1-4]|[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i.test(pinyin)
+  const tk = toneKey(normalizeUserPinyin(pinyin))
+  const filtered = hasTones ? cands.filter((c) => toneKey(c[1]) === tk) : cands
+  return proposalsFor(filtered.length ? filtered : cands, () => true, limit)
+}
+
+/** Traduction française seule → couples ; sans variante exacte, aucune proposition. */
+export async function lookupByFrench(text: string, limit = 12): Promise<Proposal[]> {
+  const k = frKey(text)
+  const variants = [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')]
+  for (const v of variants) {
+    const cands = (await indexShard('by-fr', v))[v]
+    if (cands?.length) return proposalsFor(cands, (p) => !!p.meaning_fr, limit)
+  }
+  return []
 }

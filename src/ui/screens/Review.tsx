@@ -65,7 +65,7 @@ export function ReviewScreen() {
       setResults((r) => [...r, o.grade]); setCommitted(true)
       if (item.skill !== 'writing') next()
     } catch (e) {
-      setError(`Note non enregistrée : ${String((e as Error).message ?? e)}`)
+      setError(`La note n’a pas pu être enregistrée : ${String((e as Error).message ?? e)}`)
     } finally { setBusy(false) }
   }
 
@@ -84,8 +84,7 @@ export function ReviewScreen() {
           <h1 className="headline-m emph" style={{ margin: '8px 0' }}>Séance terminée</h1>
           <p className="body-l" style={{ margin: 0 }}>{results.length} épreuve(s) · {by('again')} Again · {by('hard')} Hard · {by('good')} Good · {by('easy')} Easy</p>
         </section>
-        <p className="body-m on-variant" style={{ margin: '16px 4px' }}>Les mots revus aujourd’hui reviendront lors d’une prochaine séance, même si l’algorithme les juge dus plus tôt.</p>
-        <button className="btn filled m block" onClick={() => void quit(false)}>Retour</button>
+        <button className="btn filled m block" style={{ marginTop: 16 }} onClick={() => void quit(false)}>Retour</button>
       </main>
     )
   }
@@ -138,7 +137,6 @@ function ReadingExercise({ entry, snap, voiceName, busy, onStarted, onGrade }: E
   const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
   return (
     <div className="exercise stack">
-      <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Rappelez le <b>sens</b> et la <b>lecture</b> (pinyin avec tons), puis révélez.</p>
       <div className="prompt-hz hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 96 : 64 }}>{entry.simplified}</div>
       {!revealed ? (
         <div className="reveal-actions">
@@ -175,18 +173,17 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
   const verified = snap.audio.get(entry.id) === 'verified'
   const homos = homophones(snap.entries, entry)
   // Constat : une voix annoncée « hors ligne » peut ne pas avoir ses données installées → échec sans réseau.
-  const play = () => { speak(entry.simplified, voiceName).then(() => setAudioErr(null), () => setAudioErr('Lecture impossible : données de la voix absentes ou réseau requis. Installez la voix chinoise hors ligne dans les réglages Android, ou quittez sans noter.')) }
+  const play = () => { speak(entry.simplified, voiceName).then(() => setAudioErr(null), () => setAudioErr('Lecture impossible : installez la voix chinoise hors ligne (Réglages Android › Synthèse vocale).')) }
   useEffect(() => { if (verified) play() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!verified) return (
     <div className="exercise stack">
-      <p className="note body-m"><Icon name="hearing" size={20} />Écoute indisponible : audio à vérifier (la voix a peut-être changé). Aucune note n’est enregistrée.</p>
+      <p className="note body-m"><Icon name="hearing" size={20} />Aucune voix chinoise disponible.</p>
       <button className="btn tonal m" onClick={onNext}><Icon name="skip_next" />Passer</button>
     </div>
   )
   const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
   return (
     <div className="exercise stack">
-      <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Écoutez, identifiez le <b>mot</b> et son <b>sens</b>, puis révélez.</p>
       <div style={{ display: 'flex', justifyContent: 'center', padding: '32px 0' }}>
         <button className="btn tonal l" onClick={play} aria-label="Réécouter"><Icon name="volume_up" />Réécouter</button>
       </div>
@@ -232,7 +229,7 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
         <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
         <Meaning e={entry} />
       </div>
-      <p className="body-s on-variant" style={{ margin: 0, textAlign: 'center' }}>Écrivez de mémoire, sans aide{zones > 1 ? ` · ${zones} caractères, une case chacun` : ''}</p>
+      {zones > 1 && <p className="body-s on-variant" style={{ margin: 0, textAlign: 'center' }}>{zones} caractères</p>}
       <div className={rec.locked ? 'compare' : ''}>
         <div><WritingCanvas zones={zones} state={rec} setState={setRec} />{rec.locked && <p className="caption body-s" style={{ margin: '4px 0 0' }}>Votre réponse (figée)</p>}</div>
         {rec.locked && <div><div className="target" lang="zh-CN" translate="no">{entry.simplified}</div><p className="caption body-s" style={{ margin: '4px 0 0' }}>Réponse attendue</p></div>}
@@ -258,15 +255,14 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
               <Check label="Ordre des traits jugé correct (si je sais l’évaluer)" checked={crit.orderOk} onChange={set('orderOk')} />
             </div>
           )}
-          <p className="body-s on-variant" style={{ margin: 0, textAlign: 'center' }}>{crit.orderOk && !early ? 'Rappel manuscrit autoévalué ; ordre jugé correct par vous, non vérifié par l’application.' : 'Rappel manuscrit autoévalué ; ordre non vérifié.'}</p>
           <GradeBar busy={busy} allowed={allowedGrades({ skill: 'writing', solutionRevealedEarly: early, writing: crit })}
             onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: crit.orderOk ? 'writing_free_recall_order_self_checked' : 'writing_free_recall' })} />
         </>
       ) : (
         <div className="stack">
-          <p className="note body-m" style={{ margin: 0 }}><Icon name="check_circle" size={20} />Note enregistrée. Un entraînement maintenant ne la modifiera pas.</p>
+          <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Note enregistrée</p>
           {train ? <div className="card"><StrokeTrainer text={entry.simplified} onPracticeComplete={(ch, m) => void db.recordPractice(entry.id, ch, m)} /></div>
-            : <button className="btn tonal m" onClick={() => setTrain(true)}><Icon name="gesture" />S’entraîner au tracé (sans effet sur la note)</button>}
+            : <button className="btn tonal m" onClick={() => setTrain(true)}><Icon name="gesture" />S’entraîner au tracé</button>}
           <button className="btn filled m" onClick={onNext}>Suivant</button>
         </div>
       )}

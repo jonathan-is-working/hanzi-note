@@ -13,7 +13,7 @@ import type { AudioQualificationRow } from '../domain/audio'
 import * as F from '../domain/fsrs'
 
 export const DB_NAME = 'hanzinote'
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -84,6 +84,18 @@ CREATE TABLE IF NOT EXISTS practice_event (
   mistakes INTEGER,
   created_at_utc TEXT NOT NULL
 );
+`,
+  3: `
+ALTER TABLE entry_revision ADD COLUMN theme TEXT;
+CREATE TABLE IF NOT EXISTS training_event (
+  id TEXT PRIMARY KEY NOT NULL,
+  entry_revision_id TEXT NOT NULL REFERENCES entry_revision(id) ON DELETE RESTRICT,
+  mode TEXT NOT NULL,
+  correct INTEGER NOT NULL,
+  created_at_utc TEXT NOT NULL,
+  local_date TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_training_date ON training_event(local_date);
 `,
 }
 
@@ -205,7 +217,8 @@ export const reviseEntry = exclusive(async (oldRevId: string, next: NewEntry): P
 export const deleteEntry = exclusive(async (revId: string): Promise<'archived' | 'deleted'> => {
   const db = await openDb()
   const res = await db.query('SELECT (SELECT COUNT(*) FROM review_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM practice_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM audio_qualification WHERE entry_revision_id = ?) AS n', [revId, revId, revId])
-  const hist = Number((res.values?.[0] as { n: number } | undefined)?.n ?? 0)
+  const tr = await db.query('SELECT COUNT(*) AS n FROM training_event WHERE entry_revision_id = ?', [revId])
+  const hist = Number((res.values?.[0] as { n: number } | undefined)?.n ?? 0) + Number((tr.values?.[0] as { n: number } | undefined)?.n ?? 0)
   if (hist > 0) {
     await db.run('UPDATE entry_revision SET archived_at_utc = ? WHERE id = ?', [new Date().toISOString(), revId])
     return 'archived'
@@ -326,6 +339,7 @@ export async function dumpAll(): Promise<Omit<Backup, 'format' | 'format_version
     review_events: await all('SELECT * FROM review_event'),
     audio_qualifications: await all('SELECT * FROM audio_qualification'),
     practice_events: await all('SELECT * FROM practice_event'),
+    training_events: await all('SELECT * FROM training_event'),
     scheduler_configs: await all('SELECT * FROM scheduler_config'),
     settings: await all('SELECT * FROM app_setting'),
   }
@@ -341,7 +355,7 @@ export async function isBlank(): Promise<boolean> {
  */
 export const replaceAllWith = exclusive(async (b: Backup) => {
   const db = await openDb()
-  const tables = ['practice_event', 'audio_qualification', 'review_event', 'skill_state', 'entry_revision', 'app_setting', 'scheduler_config'] as const
+  const tables = ['training_event', 'practice_event', 'audio_qualification', 'review_event', 'skill_state', 'entry_revision', 'app_setting', 'scheduler_config'] as const
   await db.executeTransaction([
     ...tables.map((t) => ({ statement: `DELETE FROM ${t}` })),
     ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c)),
@@ -353,6 +367,22 @@ export const replaceAllWith = exclusive(async (b: Backup) => {
     ...b.review_events.map((e) => insertTask('review_event', e)),
     ...b.audio_qualifications.map((a) => insertTask('audio_qualification', a)),
     ...b.practice_events.map((p) => insertTask('practice_event', p)),
+    ...(b.training_events ?? []).map((t) => insertTask('training_event', t)),
     ...b.settings.map((s) => insertTask('app_setting', s)),
   ])
 })
+
+// ---------------------------------------------------------------- entraînement libre (hors SRS)
+
+export const recordTraining = exclusive(async (revId: string, mode: string, correct: boolean, at: Date, localDate: string) => {
+  const db = await openDb()
+  await db.run('INSERT INTO training_event (id, entry_revision_id, mode, correct, created_at_utc, local_date) VALUES (?, ?, ?, ?, ?, ?)', [crypto.randomUUID(), revId, mode, correct ? 1 : 0, at.toISOString(), localDate])
+})
+
+export async function trainingByDay(sinceLocalDate: string) {
+  return all<{ local_date: string; n: number }>('SELECT local_date, COUNT(*) AS n FROM training_event WHERE local_date >= ? GROUP BY local_date', [sinceLocalDate])
+}
+
+export async function reviewsByDay(sinceLocalDate: string) {
+  return all<{ local_date: string; n: number }>('SELECT local_date, COUNT(*) AS n FROM review_event WHERE local_date >= ? GROUP BY local_date', [sinceLocalDate])
+}

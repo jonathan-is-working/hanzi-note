@@ -18,7 +18,12 @@ async function tab(name) {
 const top = () => T.js('window.scrollTo(0,0);true')
 
 async function series(theme) {
-  await tab('Aujourd’hui'); await top(); await T.sleep(700); shot(`${theme}-1-aujourdhui`)
+  await tab('Aujourd’hui'); await top(); await T.sleep(900); shot(`${theme}-1-aujourdhui`)
+  await T.js('window.scrollTo(0, 700);true'); await T.sleep(600); shot(`${theme}-1b-tableau-de-bord`); await top()
+  await T.click('S’entraîner librement'); await T.sleep(800); shot(`${theme}-9-entrainement-choix`)
+  await T.click('Commencer'); await T.sleep(900); shot(`${theme}-9b-entrainement`)
+  await T.click('Révéler'); await T.sleep(500); shot(`${theme}-9c-entrainement-revele`)
+  await T.click('', { selector: 'button[aria-label="Terminer l’entraînement"]' }); await T.sleep(400)
   await tab('Carnet'); await top(); await T.sleep(700); shot(`${theme}-2-carnet`)
   const word = await T.js(`[...document.querySelectorAll('.entries li .hz')].map(e=>e.textContent).find(t=>t==='银行') ?? document.querySelector('.entries li .hz')?.textContent`)
   await T.js(`[...document.querySelectorAll('.entries li')].find(li=>li.querySelector('.hz').textContent===${JSON.stringify(word)}).querySelector('button').click();true`)

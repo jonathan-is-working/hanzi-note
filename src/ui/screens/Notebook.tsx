@@ -10,7 +10,9 @@ import { useApp } from '../AppContext'
 export function NotebookScreen() {
   const { snap, push } = useApp()
   const [q, setQ] = useState('')
-  const list = useMemo(() => (snap?.entries ?? []).filter((e) => matches(e, q)), [snap, q])
+  const [theme, setTheme] = useState<string | null>(null)
+  const themes = useMemo(() => [...new Set((snap?.entries ?? []).map((e) => e.theme).filter((t): t is string => !!t))].sort(), [snap])
+  const list = useMemo(() => (snap?.entries ?? []).filter((e) => (!theme || e.theme === theme) && matches(e, q)), [snap, q, theme])
   const due = useMemo(() => {
     const t = now().getTime()
     return new Set((snap?.states ?? []).filter((s) => s.availability === 'active' && s.due_at_utc && Date.parse(s.due_at_utc) <= t).map((s) => s.entry_revision_id))
@@ -27,6 +29,12 @@ export function NotebookScreen() {
           <input type="search" name="q" autoComplete="off" spellCheck={false} placeholder="汉字, pinyin ou sens…" aria-label="Rechercher dans le carnet" value={q} onChange={(e) => setQ(e.target.value)} />
           {q && <button className="icon-btn" aria-label="Effacer la recherche" onClick={() => setQ('')}><Icon name="close" /></button>}
         </label>
+        {themes.length > 0 && (
+          <div className="chips scroll" role="group" aria-label="Thème">
+            <button className="chip" aria-pressed={theme === null} onClick={() => setTheme(null)}>Tous</button>
+            {themes.map((t) => <button key={t} className="chip" aria-pressed={theme === t} onClick={() => setTheme(theme === t ? null : t)}>{t}</button>)}
+          </div>
+        )}
         <p className="body-s on-variant" style={{ margin: '12px 4px' }} aria-live="polite">{snap ? `${list.length} / ${snap.entries.length} entrées` : ''}</p>
 
         {snap && snap.entries.length === 0 && (
