@@ -183,18 +183,16 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .btn-group.wrap { flex-wrap: wrap; }
 
 /* Groupe connecté : choix sélectionnables (2 dp ; extérieur rond, intérieur S/M 8 dp ; sélection = forme pleine) */
-.cbg { display: flex; gap: 2px; }
+.cbg { display: flex; gap: 4px; }   /* Décision utilisateur : segments symétriques (pas de coins intérieurs carrés) */
 .cbg > button {
   flex: 1 1 0; min-height: 40px; padding: 0 12px; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant);
-  border-radius: var(--md-sys-shape-sm); font: 500 14px/20px var(--md-ref-typeface-plain); letter-spacing: 0.1px;
+  border-radius: var(--md-sys-shape-full); font: 500 14px/20px var(--md-ref-typeface-plain); letter-spacing: 0.1px;
   transition: border-radius var(--md-sys-motion-spatial-fast), background-color var(--md-sys-motion-effects-default), color var(--md-sys-motion-effects-default);
   position: relative; isolation: isolate; overflow: hidden;
 }
 .cbg > button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; z-index: -1; }
 .cbg > button:active::after { opacity: var(--md-sys-state-pressed); }
-.cbg > button:first-child { border-top-left-radius: var(--md-sys-shape-full); border-bottom-left-radius: var(--md-sys-shape-full); }
-.cbg > button:last-child { border-top-right-radius: var(--md-sys-shape-full); border-bottom-right-radius: var(--md-sys-shape-full); }
 .cbg > button[aria-pressed="true"], .cbg > button[aria-checked="true"] {
   background: var(--md-sys-color-secondary); color: var(--md-sys-color-on-secondary); border-radius: var(--md-sys-shape-full); font-weight: 700;
 }
@@ -220,23 +218,21 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 8px var(--gutter); }
 
 /* ------------------------------------------------------------ listes segmentées (List : conteneur 16 dp, items 4 dp, écart 2 dp) */
-.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .list > li > .item, .list > .item {
   display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 10px 16px; width: 100%;
   background: var(--app-surface-raised); color: inherit; border: none; text-align: left; text-decoration: none;
-  border-radius: var(--md-sys-shape-xs); position: relative; isolation: isolate; overflow: hidden; cursor: pointer;
+  border-radius: var(--md-sys-shape-lg); position: relative; isolation: isolate; overflow: hidden; cursor: pointer;
   transition: border-radius var(--md-sys-motion-spatial-fast);
 }
-.list > li:first-child > .item, .list > .item:first-child { border-top-left-radius: var(--md-sys-shape-lg); border-top-right-radius: var(--md-sys-shape-lg); }
-.list > li:last-child > .item, .list > .item:last-child { border-bottom-left-radius: var(--md-sys-shape-lg); border-bottom-right-radius: var(--md-sys-shape-lg); }
 .list .item::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; z-index: -1; transition: opacity var(--md-sys-motion-effects-fast); }
 .list .item:active::after { opacity: var(--md-sys-state-pressed); }
-.list .item:active { border-radius: var(--md-sys-shape-lg); }          /* ItemPressedContainerExpressiveShape */
+.list .item:active { border-radius: var(--md-sys-shape-md); }
 .list .item.two { min-height: 72px; }
 .list.entries > li { content-visibility: auto; contain-intrinsic-size: auto 72px; }  /* longues listes (carnet) */
 .list .item.static { cursor: default; }
 .list .item.static::after { display: none; }
-.list .item.static:active { border-radius: var(--md-sys-shape-xs); }
+.list .item.static:active { border-radius: var(--md-sys-shape-lg); }
 .list .item .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .list .item .supporting { color: var(--md-sys-color-on-surface-variant); }
 .list .item .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

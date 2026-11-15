@@ -30,11 +30,6 @@
 .word-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 24px; gap: 4px; }
 .word-hero .meaning { max-width: 32ch; }
 .word-hero .audio-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
-.status-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--md-sys-shape-sm); font: 500 14px/20px var(--md-ref-typeface-plain); letter-spacing: 0.1px; }
-.status-chip .icon { width: 18px; height: 18px; }
-.status-chip.unverified, .status-chip.stale { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
-.status-chip.verified { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.status-chip.unavailable { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 
 /* Entraîneur de tracé (Hanzi Writer) */
 .trainer { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
@@ -77,9 +72,7 @@
 .sticky-actions { position: sticky; bottom: 0; padding: 12px 0 calc(12px + var(--safe-bottom)); background: var(--md-sys-color-surface); margin-top: 16px; }
 
 /* Aperçu d'import */
-.import-row { background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-xs); padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
-.import-row:first-child { border-top-left-radius: var(--md-sys-shape-lg); border-top-right-radius: var(--md-sys-shape-lg); }
-.import-row:last-child { border-bottom-left-radius: var(--md-sys-shape-lg); border-bottom-right-radius: var(--md-sys-shape-lg); }
+.import-row { background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-lg); padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 .import-row.off { opacity: .6; }
 .import-row .inline { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
 
@@ -91,3 +84,24 @@ details > summary::-webkit-details-marker { display: none; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .log { font: 400 12px/16px ui-monospace, monospace; padding-left: 18px; word-break: break-all; }
+
+/* Tableau de bord (skill dataviz : marques fines, écart 2 px entre segments, extrémités arrondies 4 px,
+   légende avec valeurs, rampe séquentielle à une teinte, valeur au toucher). */
+.stagebar { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--md-sys-color-surface-container-highest); }
+.stagebar > span { display: block; min-width: 4px; }
+.stagebar > span:first-child { border-radius: 4px 0 0 4px; } .stagebar > span:last-child { border-radius: 0 4px 4px 0; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.legend li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.legend li b { margin-left: auto; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+.weekbars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 168px; }
+.wb { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; background: none; border: none; padding: 0; color: inherit; cursor: pointer; min-height: 48px; }
+.wb-val { color: var(--md-sys-color-on-surface); }
+.wb-col { width: 100%; max-width: 28px; display: flex; flex-direction: column; gap: 2px; min-height: 0; flex-shrink: 1; }
+.wb-col > span { display: block; min-height: 2px; }
+.wb-col > span:first-child { border-radius: 4px 4px 0 0; }
+.wb-col { max-height: 120px; }
+.skill-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.skill-tiles .card { display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+.minibar { height: 4px; border-radius: 2px; background: var(--md-sys-color-secondary-container); overflow: hidden; }
+.minibar > span { display: block; height: 100%; background: var(--md-sys-color-primary); border-radius: 2px; }

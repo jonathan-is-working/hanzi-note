@@ -22,8 +22,7 @@ export function GradeBar({ allowed, busy, onGrade }: { allowed: Grade[]; busy: b
           </button>
         ))}
       </div>
-      {confirmEasy && <p className="body-m c-primary" role="status" style={{ margin: 0 }}>Réponse immédiate et sûre ? Touchez « Easy » à nouveau pour confirmer.</p>}
-      {allowed.length === 1 && <p className="body-s on-variant" style={{ margin: 0 }}>Seul « Again » est possible : réponse incorrecte, incomplète ou solution vue avant de répondre.</p>}
+      {confirmEasy && <p className="body-m c-primary" role="status" style={{ margin: 0 }}>Touchez « Easy » à nouveau pour confirmer.</p>}
     </div>
   )
 }

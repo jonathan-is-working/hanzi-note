@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import * as db from '../../adapters/db'
 import { DocumentPicker, saveTextAs } from '../../adapters/documents'
 import * as reminders from '../../adapters/reminders'
-import { engineInfo, isChinese, listVoices, speak, type VoiceInfo } from '../../adapters/tts'
+import { isChinese, listVoices, speak, type VoiceInfo } from '../../adapters/tts'
 import { DEFAULT_REMINDER, getReminderSetting, getVoiceName, refreshReminder, type ReminderSetting } from '../../app/services'
 import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, canonicalContent, validateBackup, type Backup } from '../../domain/backup'
 import { Dialog, TopBar } from '../m3/components'
@@ -24,7 +24,6 @@ export function SettingsScreen() {
           <h2 id="about" className="title-s on-variant">À propos</h2>
           <div className="list">
             <button className="item" onClick={() => push({ name: 'licenses' })}><Icon name="license" className="lead-icon" /><span className="grow body-l">Sources et licences</span></button>
-            <button className="item" onClick={() => push({ name: 'diagnostic' })}><Icon name="bug_report" className="lead-icon" /><span className="grow body-l">Diagnostic</span></button>
           </div>
         </section>
       </main>
@@ -118,10 +117,9 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
   return (
     <section className="section" aria-labelledby="backup">
       <h2 id="backup" className="title-s on-variant">Sauvegarde</h2>
-      <p className="note body-m" style={{ margin: 0 }}><Icon name="info" size={20} />Le carnet n’existe que sur ce téléphone : désinstaller l’application ou effacer ses données le supprime sans sauvegarde externe.</p>
       <div className="list">
         <button className="item two" disabled={busy} onClick={doExport}><Icon name="upload" className="lead-icon" />
-          <span className="grow"><span className="body-l">Exporter le carnet…</span><span className="body-m supporting">Dernier export : {last ? new Date(last).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : 'jamais'}</span></span></button>
+          <span className="grow"><span className="body-l">Exporter le carnet…</span><span className="body-m supporting">{last ? `Dernier export : ${new Date(last).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Jamais exporté · le carnet n’est que sur ce téléphone'}</span></span></button>
         <button className="item two" disabled={busy} onClick={pick}><Icon name="download" className="lead-icon" />
           <span className="grow"><span className="body-l">Restaurer…</span><span className="body-m supporting">Depuis un fichier .json exporté</span></span></button>
       </div>
@@ -130,7 +128,7 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
         actions={<><button className="btn text s" onClick={() => setPreview(null)}>Annuler</button><button className={preview?.blank ? 'btn text s' : 'btn danger-text s'} disabled={busy} onClick={restore}>{preview?.blank ? 'Restaurer' : 'Remplacer'}</button></>}>
         {preview && <>
           <p style={{ margin: '0 0 8px' }}><b>{preview.name ?? 'fichier'}</b>, exporté le {new Date(preview.backup.exported_at_utc).toLocaleString('fr-FR')}.</p>
-          <p style={{ margin: '0 0 8px' }}>{preview.backup.entry_revisions.filter((r) => !r.archived_at_utc).length} entrées · {preview.backup.review_events.length} révisions · {preview.backup.audio_qualifications.length} prononciations vérifiées.</p>
+          <p style={{ margin: '0 0 8px' }}>{preview.backup.entry_revisions.filter((r) => !r.archived_at_utc).length} mots · {preview.backup.review_events.length} révisions.</p>
           {!preview.blank && <p style={{ margin: 0 }}>Le carnet actuel ({entries} entrées) sera <b>entièrement remplacé</b>. En cas d’échec, il reste intact.</p>}
         </>}
       </Dialog>
@@ -141,15 +139,14 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
 /** FR-AUDIO-01/02 : voix explicite ; changer de voix rend les vérifications « à revérifier ». */
 function VoiceSection({ reload, toast }: Props) {
   const [voices, setVoices] = useState<VoiceInfo[] | null>(null)
-  const [engine, setEngine] = useState<string>('…')
   const [current, setCurrent] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     void (async () => {
       try {
-        const [all, info, cur] = await Promise.all([listVoices(), engineInfo(), getVoiceName()])
+        const [all, cur] = await Promise.all([listVoices(), getVoiceName()])
         const zh = all.filter((v) => isChinese(v.lang))
-        setVoices(zh); setEngine(info.defaultEngine); setCurrent(cur)
+        setVoices(zh); setCurrent(cur)
         if (!cur && zh.length) {
           const pickDefault = zh.find((v) => v.localService) ?? zh[0]!
           await db.setSetting('tts_voice', pickDefault.name); setCurrent(pickDefault.name); await reload()
@@ -157,22 +154,22 @@ function VoiceSection({ reload, toast }: Props) {
       } catch (e) { setErr(String((e as Error).message ?? e)) }
     })()
   }, [reload])
-  const choose = async (name: string) => { await db.setSetting('tts_voice', name); setCurrent(name); await reload(); toast('Voix changée : les prononciations vérifiées avec une autre voix sont à revérifier') }
+  const choose = async (name: string) => { await db.setSetting('tts_voice', name); setCurrent(name); await reload(); toast('Voix changée') }
   return (
     <section className="section" aria-labelledby="voice">
       <h2 id="voice" className="title-s on-variant">Voix (synthèse vocale)</h2>
       {err && <p className="error-box body-m" role="alert">{err}</p>}
-      {voices && voices.length === 0 && <p className="note body-m"><Icon name="hearing" size={20} />Aucune voix chinoise installée : l’écoute reste indisponible.</p>}
+      {voices && voices.length === 0 && <p className="note body-m"><Icon name="hearing" size={20} />Aucune voix chinoise : installez-la dans Réglages Android › Synthèse vocale.</p>}
       <div className="list" role="radiogroup" aria-label="Voix chinoise">
         {voices?.map((v) => (
           <label key={v.name} className="item check-row two">
             <input type="radio" name="voice" checked={current === v.name} onChange={() => void choose(v.name)} />
-            <span className="grow"><span className="body-l ellipsis">{v.name}</span><span className="body-m supporting">{v.lang} · {v.localService ? 'hors ligne' : 'nécessite le réseau'}</span></span>
+            <span className="grow"><span className="body-l ellipsis">Voix {voices.indexOf(v) + 1}{v.localService ? '' : ' (en ligne)'}</span><span className="body-m supporting">{v.name}</span></span>
           </label>
         ))}
       </div>
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <span className="body-s on-variant">Moteur : {engine}</span>
+        <span />
         {current && <button className="btn tonal s" onClick={() => void speak('你好，我是学生。', current)}><Icon name="volume_up" />Tester</button>}
       </div>
     </section>
@@ -207,7 +204,7 @@ function ReminderSection() {
       <div className="list">
         <label className="item two">
           <Icon name="notifications" className="lead-icon" />
-          <span className="grow"><span className="body-l">Me rappeler quand des révisions sont dues</span><span className="body-m supporting">Une notification par jour au plus{s.enabled ? ` · permission : ${perm}` : ''}</span></span>
+          <span className="grow"><span className="body-l">Me rappeler quand des révisions sont dues</span><span className="body-m supporting">Une notification par jour au plus{s.enabled && perm !== 'granted' ? ' · notifications bloquées par Android' : ''}</span></span>
           <input type="checkbox" role="switch" name="reminder" className="switch" aria-label="Me rappeler" checked={s.enabled} onChange={(e) => void apply({ ...s, enabled: e.target.checked })} />
         </label>
         <label className="item static two">
@@ -220,7 +217,6 @@ function ReminderSection() {
         </label>
       </div>
       {info && <p className="body-m on-variant" role="status" style={{ margin: '0 4px' }}>{info}</p>}
-      <p className="body-s on-variant" style={{ margin: '0 4px' }}>Android peut retarder la notification ; elle n’est envoyée que si des révisions sont dues.</p>
     </section>
   )
 }

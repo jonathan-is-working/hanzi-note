@@ -119,7 +119,7 @@ async function main() {
 
   // Voix : la 1re visite des paramètres choisit une voix chinoise locale.
   await T.click('', { selector: 'button[aria-label="Paramètres"]' })
-  await T.waitText('Moteur :')
+  await T.waitText('Voix (synthèse')
   await T.sleep(1500)
   const voice = await hn(`return await services.getVoiceName()`)
   const voices = await T.js(`[...document.querySelectorAll('section')].find(c=>c.textContent.includes('Voix (synthèse'))?.innerText`)
@@ -163,7 +163,7 @@ async function main() {
   await T.waitText('Tracé indisponible')
   const txt = await T.text()
   await T.click('', { selector: 'button[aria-label="Supprimer"]' }); await T.click('Supprimer', { exact: true })
-  T.record('AT-05', txt.includes('Tracé indisponible pour ce caractère') && !txt.includes('Terminé —'), 'ressource absente → « Tracé indisponible », ni animation ni quiz')
+  T.record('AT-05', txt.includes('Tracé indisponible pour ce caractère') && !/Terminé (sans|·)/.test(txt), 'ressource absente → « Tracé indisponible », ni animation ni quiz')
 
   // ---------------- Jour 0 : 5 introductions Reading ; AT-11 double tap
   const ev0 = await eventCount()
@@ -215,8 +215,8 @@ async function main() {
       const med = JSON.parse(readFileSync(new URL('../../public/strokes/学.json', import.meta.url), 'utf8')).medians
       const sc = (box.s - 24) / 1024, yo = 124 * sc + 12
       for (const m of med) { T.touchStroke(T.densify(m, 30).map(([x, y]) => [box.l + 12 + x * sc, box.t + box.s - yo - y * sc])); await T.sleep(500) }
-      await T.waitText('Terminé —', 6000).catch(() => {})
-      const done = (await T.text()).includes('Terminé —')
+      await T.waitText('Terminé', 6000).catch(() => {})
+      const done = /Terminé (sans|·)/.test(await T.text())
       await T.sleep(500)
       const wAfter = await stateOf(学生.id, 'writing')
       const pAfter = await hn(`return await db.practiceCount(${JSON.stringify(学生.id)})`)
@@ -249,13 +249,11 @@ async function main() {
   await openEntry('学生')
   const badge = await T.js(`document.querySelector('.status-chip')?.textContent`)
   const listeningEvents = await hn(`return (await db.dumpAll()).review_events.filter(e=>e.skill==='listening').length`)
-  T.record('AT-09', !snap.q.includes('listening') && snap.blocked > 0 && badge === 'prononciation non vérifiée' && listeningEvents === 0, { file: snap.q, bloques_audio: snap.blocked, badge, evenements_listening: listeningEvents })
+  // D22 (décision utilisateur) : pas de vérification ; l'écoute n'est bloquée que sans voix chinoise.
+  T.record('AT-09', snap.blocked === 0 && !badge && listeningEvents === 0, { regle: 'D22 : écoute disponible dès qu’une voix existe', file: snap.q, bloques_audio: snap.blocked, badge: badge ?? null })
 
   // ---------------- AT-10 : homophones 是 / 事 vérifiés, jusqu'à l'épreuve d'écoute
   await addWord('是'); await addWord('事')
-  for (const w of ['是', '事']) {
-    await openEntry(w); await T.click('Marquer vérifiée'); await T.click('Oui, vérifiée'); await T.waitText('prononciation vérifiée (cette voix)')
-  }
   let at10 = null
   for (let d = 2; d <= 9 && !at10; d++) {
     await setDay(d)
@@ -282,7 +280,6 @@ async function main() {
   await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
   await T.fill('textarea.import', '你好\n谢谢\n朋友\n喜欢\n吃饭\n今天\n明天\n汉语\n书\n水\n茶\n家\n')
   await T.click('Analyser'); await T.waitText('Aperçu (12 lignes)'); await T.click('Enregistrer 12'); await T.sleep(800)
-  for (const w of ['你好', '谢谢', '朋友']) { await openEntry(w); await T.click('Marquer vérifiée'); await T.click('Oui, vérifiée'); await T.waitText('prononciation vérifiée (cette voix)') }
   let best = { count: 0, skills: [] }, bestDay = null
   for (let d = 10; d <= 24 && best.count < 10; d++) {
     await setDay(d)
@@ -297,8 +294,16 @@ async function main() {
   T.record('AT-15', best.count >= 10 && new Set(best.skills).size === 3 && integ.mismatches.length === 0 && T.sh('settings get global airplane_mode_on') === '1',
     { exercices: best.count, competences: [...new Set(best.skills)], duree_s: best.seconds, jour: bestDay, coherence: integ, mode_avion: T.sh('settings get global airplane_mode_on') })
 
+  // ---------------- D24 : import JSON avec thème et champs partiels
+  await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
+  await T.fill('textarea.import', JSON.stringify({ format: 'hanzinote-words', version: 1, theme: 'Famille', words: [{ hanzi: '爸爸' }, { pinyin: 'māma' }, { translation: 'grand frère' }, { hanzi: '家', translation: 'famille' }] }))
+  await T.click('Analyser'); await T.waitText('Aperçu (4 lignes)', 15000)
+  await T.click('Enregistrer'); await T.sleep(1200)
+  const fam = await hn(`return (await db.listEntries()).filter(e=>e.theme==='Famille').map(e=>e.simplified+'|'+e.pinyin_canonical+'|'+e.meaning_fr)`)
+  T.record('JSON-01', fam.length === 4 && fam.some((x) => x.startsWith('妈妈|')) && fam.some((x) => x.startsWith('家|') && x.endsWith('|famille')), { importes: fam })
+
   // ---------------- AT-13 : export / restauration sur installation vierge / JSON invalide
-  await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.click('Exporter le carnet'); await T.sleep(2500)
+  await tab('Aujourd’hui'); await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.click('Exporter le carnet'); await T.sleep(2500)
   sysTap('SAVE'); await T.waitText('Sauvegarde écrite', 10000)
   const fpExport = (await T.text()).match(/empreinte ([0-9a-f]{16})/)?.[1]
   const fname = `hanzinote-${new Date().toISOString().slice(0, 10)}.json`
@@ -330,7 +335,7 @@ async function main() {
   const refused = (await T.text()).includes('Permission refusée')
   const toggleOff = await T.js(`[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Me rappeler')).querySelector('input').checked===false`)
   await T.js('history.back();true'); await T.sleep(400)
-  const usable = /Réviser|Séance terminée|à faire/.test(await T.text())
+  const usable = /Réviser|à faire|à jour/.test(await T.text())
   T.sh(`pm grant ${T.PKG} android.permission.POST_NOTIFICATIONS`)
   await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.check('Me rappeler'); await T.sleep(2500)
   // Jour simulé où des révisions sont dues → replanification

@@ -3,12 +3,13 @@
  * du plugin (cf. issue #685). Validation stricte avant toute écriture.
  */
 export const BACKUP_FORMAT = 'hanzinote-backup'
-export const BACKUP_FORMAT_VERSION = 2
+export const BACKUP_FORMAT_VERSION = 3
 
 export interface EntryRevisionRow {
   id: string; entry_id: string; simplified: string; traditional: string | null
   pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null
   notes: string | null; source_json: string; created_at_utc: string; archived_at_utc: string | null
+  theme?: string | null
 }
 export interface SkillStateRow {
   entry_revision_id: string; skill: string; availability: string
@@ -30,6 +31,7 @@ export interface AudioQualificationBackupRow {
 }
 export interface PracticeEventRow { id: string; entry_revision_id: string; character: string; activity: 'guided_strokes'; mistakes: number | null; created_at_utc: string }
 export interface SchedulerConfigRow { id: string; library: string; library_version: string; model: string; config_json: string; created_at_utc: string }
+export interface TrainingEventRow { id: string; entry_revision_id: string; mode: string; correct: number; created_at_utc: string; local_date: string }
 export interface SettingRow { key: string; value_json: string }
 
 export interface Backup {
@@ -44,6 +46,8 @@ export interface Backup {
   practice_events: PracticeEventRow[]
   scheduler_configs: SchedulerConfigRow[]
   settings: SettingRow[]
+  /** v3+ (absent des sauvegardes v2). */
+  training_events?: TrainingEventRow[]
 }
 
 const ARRAYS = ['entry_revisions', 'skill_states', 'review_events', 'audio_qualifications', 'practice_events', 'scheduler_configs', 'settings'] as const
@@ -67,8 +71,8 @@ export function validateBackup(text: string, supportedSchema: number): Validatio
   try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [`JSON illisible : ${(e as Error).message}`] } }
   if (!isObj(data)) return { ok: false, errors: ['Racine non objet'] }
   if (data.format !== BACKUP_FORMAT) errors.push('format inconnu')
-  if (data.format_version !== BACKUP_FORMAT_VERSION) errors.push(`format_version non supportée : ${String(data.format_version)}`)
-  if (data.schema_version !== supportedSchema) errors.push(`schema_version ${String(data.schema_version)} ≠ ${supportedSchema}`)
+  if (data.format_version !== 2 && data.format_version !== BACKUP_FORMAT_VERSION) errors.push(`format_version non supportée : ${String(data.format_version)}`)
+  if (typeof data.schema_version !== 'number' || data.schema_version < 2 || data.schema_version > supportedSchema) errors.push(`schema_version ${String(data.schema_version)} non prise en charge (2 à ${supportedSchema})`)
   if (typeof data.exported_at_utc !== 'string' || !ISO.test(data.exported_at_utc)) errors.push('exported_at_utc invalide')
   for (const k of ARRAYS) {
     if (!Array.isArray(data[k])) errors.push(`${k} absent`)
@@ -134,6 +138,12 @@ export function validateBackup(text: string, supportedSchema: number): Validatio
     practiceIds.add(p.id)
     if (typeof p.entry_revision_id !== 'string' || !revIds.has(p.entry_revision_id)) errors.push(`practice_events[${i}] référence inconnue`)
   })
+  if (data.training_events !== undefined) {
+    if (!Array.isArray(data.training_events)) errors.push('training_events invalide')
+    else (data.training_events as unknown[]).forEach((t, i) => {
+      if (!isObj(t) || typeof t.id !== 'string' || typeof t.entry_revision_id !== 'string' || !revIds.has(t.entry_revision_id)) errors.push(`training_events[${i}] invalide`)
+    })
+  }
   const keys = new Set<string>()
   ;(data.settings as unknown[]).forEach((s, i) => {
     if (!isObj(s) || typeof s.key !== 'string' || typeof s.value_json !== 'string' || keys.has(s.key)) return errors.push(`settings[${i}] invalide`)
@@ -153,5 +163,6 @@ export function canonicalContent(b: Omit<Backup, 'format' | 'format_version' | '
     p: sortBy(b.practice_events, (x) => x.id),
     c: sortBy(b.scheduler_configs, (x) => x.id),
     k: sortBy(b.settings, (x) => x.key),
+    t: sortBy(b.training_events ?? [], (x) => x.id),
   })
 }
