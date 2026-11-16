@@ -6,7 +6,6 @@ import { GRADE_LABELS, type Grade } from '../../domain/reviewPolicy'
  * connecté serait sémantiquement faux). Seules les notes autorisées sont actives ;
  * Easy demande une confirmation expresse (FR-RATE-01).
  */
-const SHORT: Record<Grade, string> = { again: 'raté', hard: 'difficile', good: 'autonome', easy: 'immédiat' }
 
 export function GradeBar({ allowed, busy, onGrade }: { allowed: Grade[]; busy: boolean; onGrade: (g: Grade) => void }) {
   const [confirmEasy, setConfirmEasy] = useState(false)
@@ -16,9 +15,8 @@ export function GradeBar({ allowed, busy, onGrade }: { allowed: Grade[]; busy: b
       <div className="grades" role="group" aria-label="Noter la réponse">
         {all.map((g) => (
           <button key={g} className={`btn grade ${g} ${g === 'easy' && confirmEasy ? 'confirm' : ''}`} disabled={busy || !allowed.includes(g)}
-            aria-describedby={`grade-${g}-help`}
             onClick={() => { if (g === 'easy' && !confirmEasy) { setConfirmEasy(true); return } onGrade(g) }}>
-            <span className="label-l emph">{GRADE_LABELS[g].label}</span><small id={`grade-${g}-help`}>{SHORT[g]}</small>
+            <span className="label-l emph">{GRADE_LABELS[g].label}</span>
           </button>
         ))}
       </div>

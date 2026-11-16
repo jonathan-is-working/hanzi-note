@@ -88,6 +88,7 @@ async function runSession(grader = () => 'good', onItem = async () => {}) {
       if (await T.isEnabled('Révéler')) await T.click('Révéler')
       if (g !== 'again') { await T.check(skill === 'reading' ? 'J’avais le bon sens' : 'J’ai identifié'); if (skill === 'reading') await T.check('J’avais la bonne lecture') }
       await clickGrade(g)
+      if (g === 'again') { await T.waitText('Note enregistrée'); await T.click('Suivant', { exact: true }) }
     }
     await T.sleep(300)
   }
@@ -275,6 +276,27 @@ async function main() {
   const practices = await hn(`return (await db.dumpAll()).practice_events.length`)
   const againDays = await hn(`const e=(await db.dumpAll()).review_events.filter(x=>x.rating==='again');return [...new Set(e.map(x=>x.local_date))]`)
   T.record('AT-12', cell === `${todayLocal} : ${distinct}`, { case_du_jour: cell, couples_distincts: distinct, entrainements_non_comptes: practices, jours_avec_again: againDays })
+
+  // ---------------- RETRY-01 : réentraînement illimité après « Again », sans effet sur le SRS
+  {
+    await setDay(dayOffset + 1)
+    await home()
+    if (await T.isEnabled('Réviser')) {
+      await T.click('Réviser'); await T.waitFor(`!!document.querySelector('main.review')`)
+      const lbl = await skillOf()
+      if (lbl.includes('Écriture')) { await T.click('Voir la réponse') } else { await T.click('Révéler') }
+      await clickGrade('again'); await T.waitText('Note enregistrée')
+      const before = await hn(`const d=await db.dumpAll();return {ev:d.review_events.length,tr:d.training_events.length,st:JSON.stringify(d.skill_states)}`)
+      for (let k = 0; k < 3; k++) {
+        await T.click('Révéler'); await T.click(k < 2 ? 'À revoir' : 'Je savais'); await T.sleep(300)
+      }
+      const after = await hn(`const d=await db.dumpAll();return {ev:d.review_events.length,tr:d.training_events.length,st:JSON.stringify(d.skill_states)}`)
+      const caption = await T.js(`document.querySelector('main.review')?.innerText.includes('1 / 3 réussi')`)
+      await T.click('Suivant', { exact: true }); await home()
+      T.record('RETRY-01', after.ev === before.ev && after.st === before.st && after.tr === before.tr + 3 && caption,
+        { exercice: lbl, evenements_srs: [before.ev, after.ev], etats_srs_inchanges: after.st === before.st, entrainements: [before.tr, after.tr], compteur: caption })
+    } else T.record('RETRY-01', false, 'aucune révision disponible pour le test')
+  }
 
   // ---------------- AT-15 : séance réelle 10–20 exercices hors réseau (mots supplémentaires)
   await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })

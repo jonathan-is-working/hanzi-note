@@ -74,20 +74,56 @@ function Face({ face, w, big, voiceName }: { face: Face; w: TrainingWord; big?: 
   return <button className="btn tonal l" onClick={() => void speak(w.simplified, voiceName).catch(() => undefined)}><Icon name="volume_up" />Écouter</button>
 }
 
+/**
+ * Une carte d'entraînement : face montrée → réponse (dessin libre si la réponse est le caractère)
+ * → révélation → « À revoir » / « Je savais ». Réutilisée par la séance libre et par le
+ * réentraînement après « Again » en révision (sans effet sur le SRS).
+ */
+export function PracticeCard({ word, from, to, voice, voiceName, onResult }: { word: TrainingWord; from: Face; to: Face; voice: boolean; voiceName: string | null; onResult: (correct: boolean) => void }) {
+  const [revealed, setRevealed] = useState(false)
+  const [rec, setRec] = useState(R.emptyRecorder)
+  const writes = to === 'hanzi'
+  const zones = Math.max(1, [...word.simplified].length)
+  useEffect(() => { if (from === 'audio') void speak(word.simplified, voiceName).catch(() => undefined) }, [word, from, voiceName])
+  return (
+    <div className="exercise stack">
+      <div className="prompt-hz" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
+        <Face face={from} w={word} big voiceName={voiceName} />
+        {from === 'pinyin' && to === 'hanzi' && <span className="body-l on-variant">{word.meaning_fr ?? word.meaning_en}</span>}
+      </div>
+      {writes && <WritingCanvas zones={zones} state={rec} setState={setRec} />}
+      {!revealed ? (
+        <div className="reveal-actions">
+          <button className="btn filled m" onClick={() => { setRevealed(true); setRec(R.lock) }}><Icon name="visibility" />Révéler</button>
+          {writes && <button className="btn outlined s" disabled={!rec.strokes.length} onClick={() => setRec(R.clear)}><Icon name="ink_eraser" />Effacer</button>}
+        </div>
+      ) : (
+        <>
+          <div className="answer-box">
+            <span className="hz-l" lang="zh-CN" translate="no">{word.simplified}</span>
+            <span className="headline-s">{toMarked(word.pinyin_canonical, ' ')}</span>
+            <span className="body-l">{word.meaning_fr ?? word.meaning_en}</span>
+            {voice && <button className="btn text s" onClick={() => void speak(word.simplified, voiceName).catch(() => undefined)}><Icon name="volume_up" />Écouter</button>}
+          </div>
+          <div className="btn-group">
+            <button className="btn tonal m" onClick={() => onResult(false)}><Icon name="replay" />À revoir</button>
+            <button className="btn filled m" onClick={() => onResult(true)}><Icon name="check" />Je savais</button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Session({ words, modeId, voice, voiceName, onExit }: { words: TrainingWord[]; modeId: string; voice: boolean; voiceName: string | null; onExit: () => void }) {
   const recent = useRef<string[]>([])
   const misses = useRef(new Map<string, number>())
   const first = useRef<Pick | null>(pickNext(words, modeId, voice, [], misses.current))
   const [card, setCard] = useState<Pick | null>(first.current)
-  const [revealed, setRevealed] = useState(false)
-  const [rec, setRec] = useState(R.emptyRecorder)
   const [score, setScore] = useState({ done: 0, ok: 0 })
-  // Consigne audio : lecture automatique à chaque nouvelle carte.
-  useEffect(() => { if (card?.mode.from === 'audio') void speak(card.word.simplified, voiceName).catch(() => undefined) }, [card, voiceName])
 
   if (!card) return <><TopBar title="S’entraîner" onBack={onExit} /><main className="page no-nav"><p className="empty body-m">Aucun mot ne convient à cette dominante.</p></main></>
   const { word, mode } = card
-  const writes = mode.to === 'hanzi'
 
   const answer = (correct: boolean) => {
     const at = now()
@@ -96,7 +132,7 @@ function Session({ words, modeId, voice, voiceName, onExit }: { words: TrainingW
     recent.current.push(word.id)
     setScore((s) => ({ done: s.done + 1, ok: s.ok + (correct ? 1 : 0) }))
     setCard(pickNext(words, modeId, voice, recent.current, misses.current))
-    setRevealed(false); setRec(R.emptyRecorder()); window.scrollTo(0, 0)
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -110,32 +146,7 @@ function Session({ words, modeId, voice, voiceName, onExit }: { words: TrainingW
         <div className="review-head"><Progress value={score.ok} max={Math.max(score.done, 1)} label="Réussite" /></div>
       </header>
       <main className="page no-nav review training">
-        <div className="exercise stack">
-          <div className="prompt-hz" style={{ display: 'flex', justifyContent: 'center', textAlign: 'center' }}>
-            <Face face={mode.from} w={word} big voiceName={voiceName} />
-          </div>
-          {writes && !revealed && <WritingCanvas zones={Math.max(1, [...word.simplified].length)} state={rec} setState={setRec} />}
-          {!revealed ? (
-            <div className="reveal-actions">
-              <button className="btn filled m" onClick={() => { setRevealed(true); setRec(R.lock) }}><Icon name="visibility" />Révéler</button>
-              {writes && <button className="btn outlined s" disabled={!rec.strokes.length} onClick={() => setRec(R.clear)}><Icon name="ink_eraser" />Effacer</button>}
-            </div>
-          ) : (
-            <>
-              {writes && rec.strokes.length > 0 && <WritingCanvas zones={Math.max(1, [...word.simplified].length)} state={rec} setState={setRec} />}
-              <div className="answer-box">
-                <span className="hz-l" lang="zh-CN" translate="no">{word.simplified}</span>
-                <span className="headline-s">{toMarked(word.pinyin_canonical, ' ')}</span>
-                <span className="body-l">{word.meaning_fr ?? word.meaning_en}</span>
-                {voice && <button className="btn text s" onClick={() => void speak(word.simplified, voiceName).catch(() => undefined)}><Icon name="volume_up" />Écouter</button>}
-              </div>
-              <div className="btn-group">
-                <button className="btn tonal m" onClick={() => answer(false)}><Icon name="replay" />À revoir</button>
-                <button className="btn filled m" onClick={() => answer(true)}><Icon name="check" />Je savais</button>
-              </div>
-            </>
-          )}
-        </div>
+        <PracticeCard key={`${score.done}-${word.id}`} word={word} from={mode.from} to={mode.to} voice={voice} voiceName={voiceName} onResult={answer} />
       </main>
     </>
   )
