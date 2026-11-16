@@ -63,7 +63,7 @@
 .answer-box { background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-xl); padding: 16px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .reveal-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }  /* Décision : 8 dp (4 boutons sur 360 dp) */
-.grade.btn { flex-direction: column; gap: 0; padding: 0 4px; min-height: 64px; }
+.grade.btn { padding: 0 4px; min-height: 56px; }
 .grade small { font: 400 11px/14px var(--md-ref-typeface-plain); letter-spacing: 0.4px; opacity: .9; }
 .grade.again:not(:disabled) { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .grade.hard:not(:disabled), .grade.easy:not(:disabled) { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }

@@ -13,6 +13,9 @@ import { WritingCanvas } from '../components/WritingCanvas'
 import { Dialog, Progress } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
+import { PracticeCard } from './Training'
+import { now } from '../../app/clock'
+import { localDateOf } from '../../domain/reviewPolicy'
 
 const SKILL_FR: Record<Skill, string> = { reading: 'Lecture', writing: 'Écriture de mémoire', listening: 'Écoute' }
 
@@ -41,6 +44,7 @@ export function ReviewScreen() {
   const [started, setStarted] = useState(false)
   const [quitAsk, setQuitAsk] = useState(false)
   const [results, setResults] = useState<Grade[]>([])
+  const [lastGrade, setLastGrade] = useState<Grade | null>(null)
   const sessionId = useRef(crypto.randomUUID())
   const eventId = useRef(crypto.randomUUID())
   const pending = useRef<Outcome | null>(null)
@@ -54,7 +58,7 @@ export function ReviewScreen() {
   const item = queue[i]
   const entry = item && snap.entries.find((e) => e.id === item.entry_revision_id)
 
-  const next = () => { setI((n) => n + 1); setCommitted(false); setStarted(false); setError(null); eventId.current = crypto.randomUUID(); pending.current = null; window.scrollTo(0, 0) }
+  const next = () => { setI((n) => n + 1); setCommitted(false); setLastGrade(null); setStarted(false); setError(null); eventId.current = crypto.randomUUID(); pending.current = null; window.scrollTo(0, 0) }
 
   const commit = async (o: Outcome) => {
     if (!entry || !item || busy) return
@@ -62,8 +66,9 @@ export function ReviewScreen() {
     setBusy(true); setError(null)
     try {
       await grade({ eventId: eventId.current, sessionId: sessionId.current, entry, skill: item.skill, ...o })
-      setResults((r) => [...r, o.grade]); setCommitted(true)
-      if (item.skill !== 'writing') next()
+      setResults((r) => [...r, o.grade]); setCommitted(true); setLastGrade(o.grade)
+      // Après « Again » : réentraînement libre sur la même carte (sans effet sur le SRS).
+      if (item.skill !== 'writing' && o.grade !== 'again') next()
     } catch (e) {
       setError(`La note n’a pas pu être enregistrée : ${String((e as Error).message ?? e)}`)
     } finally { setBusy(false) }
@@ -103,9 +108,11 @@ export function ReviewScreen() {
       </header>
       <main className="page no-nav review">
         {error && <div className="error-box body-m" role="alert" style={{ marginBottom: 12 }}>{error} <button className="btn text s" onClick={() => pending.current && void commit(pending.current)}>Réessayer</button></div>}
-        {item.skill === 'reading' && <ReadingExercise key={i} {...props} />}
-        {item.skill === 'listening' && <ListeningExercise key={i} {...props} />}
-        {item.skill === 'writing' && <WritingExercise key={i} {...props} />}
+        {committed && lastGrade === 'again' ? <RetryPanel key={`r${i}`} entry={entry} skill={item.skill} voice={!!snap.voice} voiceName={voiceName} onNext={next} /> : <>
+          {item.skill === 'reading' && <ReadingExercise key={i} {...props} />}
+          {item.skill === 'listening' && <ListeningExercise key={i} {...props} />}
+          {item.skill === 'writing' && <WritingExercise key={i} {...props} />}
+        </>}
       </main>
       <Dialog open={quitAsk} onClose={() => setQuitAsk(false)} icon="help" title="Quitter la séance ?"
         actions={<>
@@ -266,6 +273,29 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
           <button className="btn filled m" onClick={onNext}>Suivant</button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Réentraînement illimité sur la carte ratée, jusqu'à ce que « ça rentre ». Journal training_event seulement. */
+function RetryPanel({ entry, skill, voice, voiceName, onNext }: { entry: EntryRevisionRow; skill: Skill; voice: boolean; voiceName: string | null; onNext: () => void }) {
+  const [tries, setTries] = useState({ n: 0, ok: 0 })
+  const [strokes, setStrokes] = useState(false)
+  const from = skill === 'reading' ? 'hanzi' : skill === 'writing' ? 'pinyin' : voice ? 'audio' : 'hanzi'
+  const to = skill === 'writing' ? 'hanzi' : skill === 'reading' ? 'pinyin' : 'sens'
+  const result = (correct: boolean) => {
+    const at = now()
+    void db.recordTraining(entry.id, `retry-${skill}`, correct, at, localDateOf(at).local_date)
+    setTries((t) => ({ n: t.n + 1, ok: t.ok + (correct ? 1 : 0) })); window.scrollTo(0, 0)
+  }
+  return (
+    <div className="stack">
+      <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>Note enregistrée · {tries.n === 0 ? 'entraînez-vous sur ce mot' : `${tries.ok} / ${tries.n} réussi(s)`}</p>
+      <PracticeCard key={tries.n} word={entry} from={from} to={to} voice={voice} voiceName={voiceName} onResult={result} />
+      {skill === 'writing' && (strokes
+        ? <div className="card"><StrokeTrainer text={entry.simplified} initialMode="guided" onPracticeComplete={(ch, m) => void db.recordPractice(entry.id, ch, m)} /></div>
+        : <button className="btn tonal m" onClick={() => setStrokes(true)}><Icon name="gesture" />S’entraîner au tracé</button>)}
+      <button className="btn outlined m" onClick={onNext}><Icon name="skip_next" />Suivant</button>
     </div>
   )
 }
