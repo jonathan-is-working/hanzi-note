@@ -49,4 +49,4 @@ data/sources/   snapshots CFDICT / CC-CEDICT (+ SHA256SUMS)
 
 Interface : Material 3 Expressive / Material You, clair et sombre — [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md), captures dans `docs/screenshots/m3/`.
 
-Décisions, versions et licences : [`docs/REGISTER.md`](docs/REGISTER.md). Sauvegarde : [`docs/GUIDE_SAUVEGARDE.md`](docs/GUIDE_SAUVEGARDE.md).
+Reprise de travail : [`docs/HANDOFF.md`](docs/HANDOFF.md). Décisions, versions et licences : [`docs/REGISTER.md`](docs/REGISTER.md). Sauvegarde : [`docs/GUIDE_SAUVEGARDE.md`](docs/GUIDE_SAUVEGARDE.md).
