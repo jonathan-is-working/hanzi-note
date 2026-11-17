@@ -29,3 +29,6 @@ public/strokes/
 src/assets/data-manifest.json
 release/
 
+# Sorties des scripts e2e
+docs/acceptance/results.partial.json
+docs/screenshots/
