@@ -70,7 +70,6 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 │       ├── SystemThemePlugin.java      # Material You system color
 │       └── TtsInfoPlugin.java          # text-to-speech engine info
 ├── data/sources/               # CFDICT / CC-CEDICT snapshots + SHA256SUMS
-├── docs/                       # decisions, acceptance, design, import format, backup (French)
 ├── public/                     # data generated at build time (dictionaries, strokes)
 ├── scripts/
 │   ├── build-data.mjs          # prebuild: dictionary shards, reverse indexes, strokes, licenses
@@ -118,7 +117,7 @@ scripts/android-debug.sh
 scripts/android-release.sh   # → release/HanziNote-<version>.apk + SHA-256
 ```
 
-The signing key lives **outside the repository** in `~/.hanzinote/`; see [`docs/RELEASE.md`](docs/RELEASE.md). An update only installs over the previous version when signed with the same key.
+The signing key lives **outside the repository**: `~/.hanzinote/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). An update only installs over the previous version when signed with the same key, so back this folder up.
 
 ---
 
@@ -157,7 +156,7 @@ From **Carnet → Importer une liste**, paste a plain-text list (one word per li
 }
 ```
 
-The character, the pinyin or the translation alone is enough: the dictionary completes the rest. Full specification: [`docs/FORMAT_IMPORT.md`](docs/FORMAT_IMPORT.md).
+Each word needs at least one of `hanzi`, `pinyin` (tone marks or numbers) or `translation`; the dictionary completes the rest. A bare JSON array is also accepted, where a string stands for the characters.
 
 ---
 
@@ -191,23 +190,7 @@ The **signed** APK is never built in CI: the key never leaves the development ma
 ## 🧪 Validation
 
 - 105 unit tests covering the domain (FSRS, review policy, lexicon, pinyin, backup, import, training).
-- 18 acceptance tests run inside the real app on an Android 17 (API 37) **emulator**, injecting real touch events. Results: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
-
----
-
-## 📚 Documentation
-
-Project documents are written in French.
-
-| Document | Content |
-| :--- | :--- |
-| [`docs/REGISTER.md`](docs/REGISTER.md) | Versions, licenses, design decisions, fixed defects |
-| [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | Acceptance matrix and results |
-| [`docs/UI_DESIGN.md`](docs/UI_DESIGN.md) | Material 3 Expressive design system |
-| [`docs/FORMAT_IMPORT.md`](docs/FORMAT_IMPORT.md) | JSON import format |
-| [`docs/GUIDE_SAUVEGARDE.md`](docs/GUIDE_SAUVEGARDE.md) | Backup, restore, moving to a new phone |
-| [`docs/RELEASE.md`](docs/RELEASE.md) | Signing key, building and installing the APK |
-| [`docs/M0_REPORT.md`](docs/M0_REPORT.md) | Initial technical validation (SQLite, FSRS, strokes, TTS, backup, dictionaries) |
+- 18 acceptance tests run inside the real app on an Android 17 (API 37) **emulator**, injecting real touch events.
 
 ---
 

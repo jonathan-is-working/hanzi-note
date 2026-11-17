@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
-[ -f "$HOME/.hanzinote/keystore.properties" ] || { echo "Signing key missing: see docs/RELEASE.md"; exit 1; }
+[ -f "$HOME/.hanzinote/keystore.properties" ] || { echo "Signing key missing: ~/.hanzinote/keystore.properties"; exit 1; }
 unset VITE_E2E
 npm test --silent
 npm run build --silent

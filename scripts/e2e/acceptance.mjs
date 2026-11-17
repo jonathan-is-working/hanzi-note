@@ -369,8 +369,8 @@ async function main() {
   T.record('AT-14', refused && toggleOff && usable && !requested.includes('SCHEDULE_EXACT_ALARM') && !Number.isNaN(Date.parse(planned)) && alarms.includes('com.jonathan.hanzinote'),
     { permission_avant_optin: permBefore, refus: refused, interrupteur_reste_off: toggleOff, app_utilisable: usable, exact_alarm_demandee: requested.includes('SCHEDULE_EXACT_ALARM'), planifie: planned, ecran: info.split('\n').slice(-1)[0], alarme_systeme: alarms.split('\n').filter(Boolean).slice(0, 6) })
 
-  mkdirSync('docs/acceptance', { recursive: true })
-  writeFileSync('docs/acceptance/results.json', JSON.stringify({ at: new Date().toISOString(), device, voice, results: T.allResults() }, null, 2) + '\n')
+  mkdirSync('e2e-output', { recursive: true })
+  writeFileSync('e2e-output/results.json', JSON.stringify({ at: new Date().toISOString(), device, voice, results: T.allResults() }, null, 2) + '\n')
   console.log('\nsummary:', T.allResults().map((r) => `${r.id}:${r.ok ? 'PASS' : 'FAIL'}`).join(' '))
   T.disconnect(); process.exit(0)
 }
@@ -388,4 +388,4 @@ function sysTap(textValue) {
   return false
 }
 
-main().catch((e) => { console.error(e); try { writeFileSync('docs/acceptance/results.partial.json', JSON.stringify(T.allResults(), null, 2)) } catch { /* */ } process.exit(1) })
+main().catch((e) => { console.error(e); try { writeFileSync('e2e-output/results.partial.json', JSON.stringify(T.allResults(), null, 2)) } catch { /* */ } process.exit(1) })
