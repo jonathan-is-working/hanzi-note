@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
+      - run: scripts/ci/npm-ci.sh
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -48,7 +48,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - run: npm ci
+      - run: scripts/ci/npm-ci.sh
       - run: npm run build
       - run: npx cap sync android
       - name: assembleDebug
