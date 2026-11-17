@@ -6,14 +6,14 @@ import App from './App.tsx'
 import { getSetting } from './adapters/db'
 import { applyTheme, DEFAULT_THEME, readSystemInfo, type ThemeSettings } from './ui/theme/theme'
 
-// Crochets de test e2e (pilotage DevTools), absents de la build normale.
+// e2e test hooks (DevTools driving), absent from the regular build.
 if (import.meta.env.VITE_E2E === '1') {
   void Promise.all([import('./app/clock'), import('./app/services'), import('./adapters/db')]).then(([clock, services, db]) => {
     ;(window as unknown as Record<string, unknown>).__hn = { clock, services, db }
   })
 }
 
-// Thème appliqué AVANT le premier rendu (défauts), puis affiné (fond d'écran + préférence enregistrée).
+// Theme applied BEFORE first render (defaults), then refined (wallpaper + saved preference).
 applyTheme(DEFAULT_THEME)
 void Promise.all([readSystemInfo(), getSetting<ThemeSettings>('theme', DEFAULT_THEME).catch(() => DEFAULT_THEME)])
   .then(([, t]) => applyTheme(t))

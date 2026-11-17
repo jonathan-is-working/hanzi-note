@@ -16,7 +16,7 @@ import { buildQueue, localDateOf, type Counts, type Grade, type QueueItem, type 
 let schedulerPromise: ReturnType<typeof F.createScheduler> | null = null
 export const scheduler = () => (schedulerPromise ??= F.createScheduler())
 
-// ---------------------------------------------------------------- réglages
+// ---------------------------------------------------------------- settings
 
 export interface ReminderSetting { enabled: boolean; hour: number }
 export const DEFAULT_REMINDER: ReminderSetting = { enabled: false, hour: 19 }
@@ -27,7 +27,7 @@ export async function currentVoice(): Promise<VoiceIdentity | null> {
   try { return (await resolveVoice(await getVoiceName()))?.identity ?? null } catch { return null }
 }
 
-// ---------------------------------------------------------------- instantané
+// ---------------------------------------------------------------- snapshot
 
 export interface Snapshot {
   entries: EntryRevisionRow[]
@@ -43,8 +43,8 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
   const [entries, states, quals, voice] = await Promise.all([db.listEntries(), db.listStates(), db.listAudioQualifications(), currentVoice()])
   const today = localDateOf(now).local_date
   const [reviewedToday, introducedTodayCount] = await Promise.all([db.reviewedOn(today), db.introducedOn(today)])
-  // Décision utilisateur (D22) : pas de vérification de prononciation ; l'écoute est disponible
-  // dès qu'une voix chinoise est choisie.
+  // D22: no pronunciation check; listening is available
+  // as soon as a Chinese voice is selected.
   void quals; void audioStatus
   const audio = new Map<string, AudioStatus>(entries.map((e) => [e.id, voice ? 'verified' : 'unavailable']))
   const verified = new Set(voice ? entries.map((e) => e.id) : [])
@@ -56,7 +56,7 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
   return { entries, states, audio, voice, queue, counts, today }
 }
 
-/** Homophones stricts présents dans le carnet (même pinyin tonal, autre forme ou autre sens). */
+/** Strict homophones in the notebook (same toned pinyin, different form or meaning). */
 export function homophones(entries: EntryRevisionRow[], e: EntryRevisionRow): EntryRevisionRow[] {
   const k = toneKey(e.pinyin_canonical)
   return entries.filter((x) => x.entry_id !== e.entry_id && toneKey(x.pinyin_canonical) === k)
@@ -75,7 +75,7 @@ export interface GradeRequest {
   autonomyDeclared: boolean
 }
 
-/** Calcule la nouvelle carte FSRS puis écrit événement + état en UNE transaction. */
+/** Computes the new FSRS card, then writes event + state in ONE transaction. */
 export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
   const s = await scheduler()
   const state = await db.getSkillState(r.entry.id, r.skill)
@@ -95,9 +95,9 @@ export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
   return res
 }
 
-// ---------------------------------------------------------------- rappel
+// ---------------------------------------------------------------- reminder
 
-/** Recalcule l'unique rappel (FR-NOTIF-02). Ne fait RIEN tant que le rappel n'est pas activé. */
+/** Recomputes the single reminder (FR-NOTIF-02). Does NOTHING until the reminder is enabled. */
 export async function refreshReminder(): Promise<{ scheduledAt: Date | null; reason: string }> {
   const setting = await getReminderSetting()
   if (!setting.enabled) return { scheduledAt: null, reason: 'rappel désactivé' }

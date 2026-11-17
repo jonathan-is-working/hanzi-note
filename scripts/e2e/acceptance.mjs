@@ -1,5 +1,5 @@
-// Tests d'acceptation P0 (URD §10) exécutés dans l'app réelle sur émulateur/appareil adb.
-// Prérequis : APK construit avec VITE_E2E=1 (scripts/android-debug.sh), mode avion géré ici.
+// P0 acceptance tests run in the real app on an adb emulator/device.
+// Requires an APK built with VITE_E2E=1 (scripts/android-debug.sh); airplane mode is handled here.
 // Usage : node scripts/e2e/acceptance.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import * as T from './lib.mjs'
@@ -33,7 +33,7 @@ async function openEntry(simplified) {
   await T.waitFor(`document.querySelector('.hz-hero')?.textContent===${JSON.stringify(simplified)}`)
 }
 
-/** Ajoute un mot : choisit la proposition dont le texte contient `pick` (ou la 1re). */
+/** Adds a word: picks the proposal whose text contains `pick` (or the first one). */
 async function addWord(word, { pick = null, manual = null } = {}) {
   await tab('Carnet'); await T.click('Ajouter un mot', { selector: 'button.fab' })
   await T.fill('input.bigin', word)
@@ -51,7 +51,7 @@ async function addWord(word, { pick = null, manual = null } = {}) {
   await T.waitFor(`document.querySelector('.hz-hero')?.textContent===${JSON.stringify(word)}`)
 }
 
-// ------------------------------------------------------------ séance générique
+// ------------------------------------------------------------ generic session
 const skillOf = async () => T.js(`(document.querySelector('.topbar h1')?.textContent??'')`)
 async function drawScribble(zones = 2) {
   const r = await T.js(`(()=>{const c=document.querySelector('.canvas');c.scrollIntoView({block:'center'});return true})()`)
@@ -64,7 +64,7 @@ async function drawScribble(zones = 2) {
   }
   return r
 }
-/** Exécute toute la séance en notant `grader(skill, entryText)` → 'good' | 'again' | ... */
+/** Runs the whole session, grading with `grader(skill, entryText)` → 'good' | 'again' | ... */
 async function runSession(grader = () => 'good', onItem = async () => {}) {
   await home()
   if (!(await T.isEnabled('Réviser'))) return { count: 0, skills: [] }
@@ -101,7 +101,7 @@ async function clickGrade(g) {
   if (g === 'easy') await T.click(label)
 }
 
-// ------------------------------------------------------------ scénarios
+// ------------------------------------------------------------ scenarios
 async function main() {
   T.airplane(true)
   T.sh('rm -f /sdcard/Download/hanzinote-* /sdcard/Download/zz-invalide.json')
@@ -118,7 +118,7 @@ async function main() {
   T.record('AT-01', true, 'ouvre Aujourd’hui sans compte ni backend, après redémarrage, en mode avion')
   await setDay(0)
 
-  // Voix : la 1re visite des paramètres choisit une voix chinoise locale.
+  // Voice: the first visit to settings selects a local Chinese voice.
   await T.click('', { selector: 'button[aria-label="Paramètres"]' })
   await T.waitText('Voix (synthèse')
   await T.sleep(1500)
@@ -206,7 +206,7 @@ async function main() {
       await clickGrade('again'); await T.waitText('Note enregistrée')
       at06 = { hanzi_visible_avant: before.includes('学') || before.includes('生'), champs_texte: inputs, texte_dans_canvas: svgHasText, reponse_apres_verrouillage: afterLock, good_desactive_sans_criteres: goodDisabled }
       T.record('AT-06', !at06.hanzi_visible_avant && inputs === 0 && svgHasText === 0 && afterLock === '学生' && goodDisabled, at06)
-      // AT-07 : entraînement guidé réussi APRÈS l'échec libre
+      // AT-07: guided practice succeeds AFTER the failed free recall
       const wBefore = await stateOf(学生.id, 'writing')
       const pBefore = await hn(`return await db.practiceCount(${JSON.stringify(学生.id)})`)
       await T.click('S’entraîner au tracé'); await T.click('Guidé', { exact: true })
@@ -250,10 +250,10 @@ async function main() {
   await openEntry('学生')
   const badge = await T.js(`document.querySelector('.status-chip')?.textContent`)
   const listeningEvents = await hn(`return (await db.dumpAll()).review_events.filter(e=>e.skill==='listening').length`)
-  // D22 (décision utilisateur) : pas de vérification ; l'écoute n'est bloquée que sans voix chinoise.
+  // D22: no pronunciation check; listening is only blocked when no Chinese voice exists.
   T.record('AT-09', snap.blocked === 0 && !badge && listeningEvents === 0, { regle: 'D22 : écoute disponible dès qu’une voix existe', file: snap.q, bloques_audio: snap.blocked, badge: badge ?? null })
 
-  // ---------------- AT-10 : homophones 是 / 事 vérifiés, jusqu'à l'épreuve d'écoute
+  // ---------------- AT-10: homophones 是 / 事 up to the listening exercise
   await addWord('是'); await addWord('事')
   let at10 = null
   for (let d = 2; d <= 9 && !at10; d++) {
@@ -277,7 +277,7 @@ async function main() {
   const againDays = await hn(`const e=(await db.dumpAll()).review_events.filter(x=>x.rating==='again');return [...new Set(e.map(x=>x.local_date))]`)
   T.record('AT-12', cell === `${todayLocal} : ${distinct}`, { case_du_jour: cell, couples_distincts: distinct, entrainements_non_comptes: practices, jours_avec_again: againDays })
 
-  // ---------------- RETRY-01 : réentraînement illimité après « Again », sans effet sur le SRS
+  // ---------------- RETRY-01: unlimited retry after Again, no SRS side effect
   {
     await setDay(dayOffset + 1)
     await home()
@@ -298,7 +298,7 @@ async function main() {
     } else T.record('RETRY-01', false, 'aucune révision disponible pour le test')
   }
 
-  // ---------------- AT-15 : séance réelle 10–20 exercices hors réseau (mots supplémentaires)
+  // ---------------- AT-15: real 10–20 exercise session offline (extra words)
   await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
   await T.fill('textarea.import', '你好\n谢谢\n朋友\n喜欢\n吃饭\n今天\n明天\n汉语\n书\n水\n茶\n家\n')
   await T.click('Analyser'); await T.waitText('Aperçu (12 lignes)'); await T.click('Enregistrer 12'); await T.sleep(800)
@@ -316,7 +316,7 @@ async function main() {
   T.record('AT-15', best.count >= 10 && new Set(best.skills).size === 3 && integ.mismatches.length === 0 && T.sh('settings get global airplane_mode_on') === '1',
     { exercices: best.count, competences: [...new Set(best.skills)], duree_s: best.seconds, jour: bestDay, coherence: integ, mode_avion: T.sh('settings get global airplane_mode_on') })
 
-  // ---------------- D24 : import JSON avec thème et champs partiels
+  // ---------------- D24: JSON import with theme and partial fields
   await tab('Carnet'); await T.click('', { selector: 'button[aria-label="Importer une liste"]' })
   await T.fill('textarea.import', JSON.stringify({ format: 'hanzinote-words', version: 1, theme: 'Famille', words: [{ hanzi: '爸爸' }, { pinyin: 'māma' }, { translation: 'grand frère' }, { hanzi: '家', translation: 'famille' }] }))
   await T.click('Analyser'); await T.waitText('Aperçu (4 lignes)', 15000)
@@ -324,7 +324,7 @@ async function main() {
   const fam = await hn(`return (await db.listEntries()).filter(e=>e.theme==='Famille').map(e=>e.simplified+'|'+e.pinyin_canonical+'|'+e.meaning_fr)`)
   T.record('JSON-01', fam.length === 4 && fam.some((x) => x.startsWith('妈妈|')) && fam.some((x) => x.startsWith('家|') && x.endsWith('|famille')), { importes: fam })
 
-  // ---------------- AT-13 : export / restauration sur installation vierge / JSON invalide
+  // ---------------- AT-13: export / restore on a fresh install / invalid JSON
   await tab('Aujourd’hui'); await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.click('Exporter le carnet'); await T.sleep(2500)
   sysTap('SAVE'); await T.waitText('Sauvegarde écrite', 10000)
   const fpExport = (await T.text()).match(/empreinte ([0-9a-f]{16})/)?.[1]
@@ -360,7 +360,7 @@ async function main() {
   const usable = /Réviser|à faire|à jour/.test(await T.text())
   T.sh(`pm grant ${T.PKG} android.permission.POST_NOTIFICATIONS`)
   await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.check('Me rappeler'); await T.sleep(2500)
-  // Jour simulé où des révisions sont dues → replanification
+  // Simulated day with due reviews → reschedule
   await setDay(30)
   const planned = await hn(`const r=await services.refreshReminder();return r.scheduledAt?r.scheduledAt.toISOString():r.reason`)
   await T.js('history.back();true'); await T.sleep(300); await T.click('', { selector: 'button[aria-label="Paramètres"]' }); await T.sleep(800)
@@ -371,7 +371,7 @@ async function main() {
 
   mkdirSync('docs/acceptance', { recursive: true })
   writeFileSync('docs/acceptance/results.json', JSON.stringify({ at: new Date().toISOString(), device, voice, results: T.allResults() }, null, 2) + '\n')
-  console.log('\nrésumé :', T.allResults().map((r) => `${r.id}:${r.ok ? 'PASS' : 'FAIL'}`).join(' '))
+  console.log('\nsummary:', T.allResults().map((r) => `${r.id}:${r.ok ? 'PASS' : 'FAIL'}`).join(' '))
   T.disconnect(); process.exit(0)
 }
 

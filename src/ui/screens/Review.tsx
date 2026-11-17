@@ -32,7 +32,7 @@ interface ExerciseProps {
   onNext: () => void
 }
 
-/** FR-SESSION-01/02 : file figée au départ, chaque note persistée immédiatement. */
+/** FR-SESSION-01/02: queue frozen at start, each grade persisted immediately. */
 export function ReviewScreen() {
   const { back, reload } = useApp()
   const [snap, setSnap] = useState<Snapshot | null>(null)
@@ -67,7 +67,7 @@ export function ReviewScreen() {
     try {
       await grade({ eventId: eventId.current, sessionId: sessionId.current, entry, skill: item.skill, ...o })
       setResults((r) => [...r, o.grade]); setCommitted(true); setLastGrade(o.grade)
-      // Après « Again » : réentraînement libre sur la même carte (sans effet sur le SRS).
+      // After Again: free retry on the same card (no SRS side effect).
       if (item.skill !== 'writing' && o.grade !== 'again') next()
     } catch (e) {
       setError(`La note n’a pas pu être enregistrée : ${String((e as Error).message ?? e)}`)
@@ -127,7 +127,7 @@ export function ReviewScreen() {
 }
 
 function Meaning({ e }: { e: EntryRevisionRow }) {
-  // Sens français prioritaire ; l'anglais n'apparaît qu'en secours (lisibilité de la révélation).
+  // French meaning first; English only as a fallback (keeps the reveal readable).
   return <span className="body-l" style={{ maxWidth: '40ch' }}>{e.meaning_fr ?? <>EN : {e.meaning_en}</>}</span>
 }
 
@@ -135,7 +135,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   return <label className="check-row body-l"><input type="checkbox" name={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
 }
 
-/** FR-REV-01 : forme → sens + lecture, révélation puis déclaration. */
+/** FR-REV-01: form → meaning + reading, reveal then self-report. */
 function ReadingExercise({ entry, snap, voiceName, busy, onStarted, onGrade }: ExerciseProps) {
   const [revealed, setRevealed] = useState(false)
   const [early, setEarly] = useState(false)
@@ -171,7 +171,7 @@ function ReadingExercise({ entry, snap, voiceName, busy, onStarted, onGrade }: E
   )
 }
 
-/** FR-REV-02 : audio vérifié seulement, aucun texte avant révélation ; homophones acceptés explicitement. */
+/** FR-REV-02: audio only, no text before reveal; homophones explicitly accepted. */
 function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, onNext }: ExerciseProps) {
   const [revealed, setRevealed] = useState(false)
   const [early, setEarly] = useState(false)
@@ -179,7 +179,7 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
   const [audioErr, setAudioErr] = useState<string | null>(null)
   const verified = snap.audio.get(entry.id) === 'verified'
   const homos = homophones(snap.entries, entry)
-  // Constat : une voix annoncée « hors ligne » peut ne pas avoir ses données installées → échec sans réseau.
+  // A voice advertised as offline may lack its data → fails without network.
   const play = () => { speak(entry.simplified, voiceName).then(() => setAudioErr(null), () => setAudioErr('Lecture impossible : installez la voix chinoise hors ligne (Réglages Android › Synthèse vocale).')) }
   useEffect(() => { if (verified) play() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!verified) return (
@@ -218,8 +218,8 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
 }
 
 /**
- * FR-WRITE-01/02/03 : pinyin + sens, aucun hanzi ni aide ; « J'ai terminé » fige ;
- * réponse affichée à côté du dessin figé ; grille ; entraînement guidé APRÈS la note seulement.
+ * FR-WRITE-01/02/03: pinyin + meaning, no hanzi or hint; "Done" freezes the drawing;
+ * answer shown next to it; grid; guided practice only AFTER grading.
  */
 function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }: ExerciseProps) {
   const zones = Math.max(1, [...entry.simplified].length)
@@ -277,7 +277,7 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
   )
 }
 
-/** Réentraînement illimité sur la carte ratée, jusqu'à ce que « ça rentre ». Journal training_event seulement. */
+/** Unlimited retry on the missed card until it sticks. Logs training_event only. */
 function RetryPanel({ entry, skill, voice, voiceName, onNext }: { entry: EntryRevisionRow; skill: Skill; voice: boolean; voiceName: string | null; onNext: () => void }) {
   const [tries, setTries] = useState({ n: 0, ok: 0 })
   const [strokes, setStrokes] = useState(false)

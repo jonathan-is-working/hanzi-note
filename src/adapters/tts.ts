@@ -1,4 +1,4 @@
-/** Port Audio : @capacitor-community/text-to-speech 8.0.2 + identité moteur (plugin local TtsInfo). */
+/** Audio port: @capacitor-community/text-to-speech 8.0.2 + engine identity (local TtsInfo plugin). */
 import { registerPlugin } from '@capacitor/core'
 import { TextToSpeech } from '@capacitor-community/text-to-speech'
 import type { VoiceIdentity } from '../domain/audio'
@@ -8,8 +8,8 @@ export interface VoiceInfo { index: number; name: string; lang: string; localSer
 const TtsInfo = registerPlugin<{ getEngineInfo(): Promise<{ defaultEngine: string; engines: Array<{ name: string; label: string }> }> }>('TtsInfo')
 
 /**
- * Constat M5 : juste après l'installation, le plugin 8.0.2 lève une NullPointerException
- * (tts.getVoices() == null) tant que le moteur n'est pas initialisé → on réessaie.
+ * Right after install, plugin 8.0.2 throws a NullPointerException
+ * (tts.getVoices() == null) until the engine is initialized → retry.
  */
 export async function listVoices(attempts = 8): Promise<VoiceInfo[]> {
   let voices: Awaited<ReturnType<typeof TextToSpeech.getSupportedVoices>>['voices'] = []
@@ -34,7 +34,7 @@ export async function engineInfo() {
   return TtsInfo.getEngineInfo()
 }
 
-/** Identité complète de la voix choisie, ou null si elle n'existe plus sur l'appareil. */
+/** Full identity of the selected voice, or null if it no longer exists on the device. */
 export async function resolveVoice(voiceName: string | null): Promise<{ identity: VoiceIdentity; voice: VoiceInfo } | null> {
   if (!voiceName) return null
   const [voices, engine] = await Promise.all([listVoices(), engineInfo()])
@@ -43,7 +43,7 @@ export async function resolveVoice(voiceName: string | null): Promise<{ identity
   return { voice, identity: { voice_engine: engine.defaultEngine, voice_id: voice.name, android_locale: voice.lang } }
 }
 
-/** Lit le texte chinois avec la voix nommée (index recalculé à chaque fois : l'ordre peut changer). */
+/** Speaks Chinese text with the named voice (index recomputed each time: order may change). */
 export async function speak(text: string, voiceName: string | null, rate = 0.85) {
   const voices = voiceName ? await listVoices() : []
   const v = voices.find((x) => x.name === voiceName)

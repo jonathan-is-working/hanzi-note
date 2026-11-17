@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { GRADE_LABELS, type Grade } from '../../domain/reviewPolicy'
 
 /**
- * Notation : groupe de boutons STANDARD (actions ponctuelles, pas des bascules — un groupe
- * connecté serait sémantiquement faux). Seules les notes autorisées sont actives ;
- * Easy demande une confirmation expresse (FR-RATE-01).
+ * Grading: STANDARD button group (one-off actions, not toggles — a connected
+ * group would be semantically wrong). Only allowed grades are enabled;
+ * Easy requires explicit confirmation (FR-RATE-01).
  */
 
 export function GradeBar({ allowed, busy, onGrade }: { allowed: Grade[]; busy: boolean; onGrade: (g: Grade) => void }) {

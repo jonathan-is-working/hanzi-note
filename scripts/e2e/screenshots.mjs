@@ -1,5 +1,5 @@
-// Captures d'écran des écrans principaux, thème clair puis sombre (app e2e avec données).
-// Usage : node scripts/e2e/screenshots.mjs <dossier>
+// Screenshots of the main screens, light then dark theme (e2e build with data).
+// Usage: node scripts/e2e/screenshots.mjs <dir>
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import * as T from './lib.mjs'

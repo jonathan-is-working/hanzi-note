@@ -1,7 +1,7 @@
 /**
- * Port Reminders : @capacitor/local-notifications 8.3.1.
- * Opt-in uniquement ; isExactNotification:false (alarme inexacte) ; 1 notification max (id fixe).
- * Aucune fonction de ce module n'est appelée tant que l'utilisateur n'a pas activé le rappel.
+ * Reminders port: @capacitor/local-notifications 8.3.1.
+ * Opt-in only; isExactNotification:false (inexact alarm); at most 1 notification (fixed id).
+ * Nothing in this module runs until the user enables the reminder.
  */
 import { LocalNotifications } from '@capacitor/local-notifications'
 

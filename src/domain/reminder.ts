@@ -1,15 +1,15 @@
 /**
- * Rappel local (FR-NOTIF-01/02) : au plus une notification par jour, à l'heure
- * choisie, seulement si une échéance CONNUE existe à ce moment et que la séance
- * du jour n'est pas terminée. Aucune promesse d'exactitude (alarme inexacte).
+ * Local reminder (FR-NOTIF-01/02): at most one notification per day, at the
+ * chosen time, only if a KNOWN due date exists then and today's session
+ * is not finished. No exactness guarantee (inexact alarm).
  */
 export interface ReminderInput {
   now: Date
   hour: number
   minute?: number
-  /** Échéances des cartes actives non encore revues aujourd'hui. */
+  /** Due dates of active cards not yet reviewed today. */
   dueTimes: Date[]
-  /** File du jour vide après le dernier recalcul (rien à faire aujourd'hui). */
+  /** Today's queue empty after the last recompute (nothing left today). */
   todayQueueEmpty: boolean
 }
 

@@ -6,14 +6,14 @@ import { createScheduler, deserializeCard, newCard, reviewCard, runGoldenSequenc
 const GOLDEN = fileURLToPath(new URL('../fixtures/fsrs-golden.json', import.meta.url))
 
 describe('SchedulerAdapter ts-fsrs v6', () => {
-  it('reproduit le constat M0 : JSON brut non accepté par review()', async () => {
+  it('rejects raw JSON cards in review()', async () => {
     const s = await createScheduler()
     const now = new Date('2026-01-01T00:00:00.000Z')
     const raw = JSON.parse(JSON.stringify(newCard(s, now)))
     expect(() => reviewCard(s, raw, 'good', now)).toThrow()
   })
 
-  it('sérialisation aller-retour sans perte', async () => {
+  it('round-trips serialization losslessly', async () => {
     const s = await createScheduler()
     const c = reviewCard(s, newCard(s, new Date('2026-01-01T00:00:00.000Z')), 'good', new Date('2026-01-01T00:00:00.000Z'))
     const back = deserializeCard(serializeCard(c))
@@ -21,24 +21,24 @@ describe('SchedulerAdapter ts-fsrs v6', () => {
     expect(back.dueAt).toBeInstanceOf(Date)
   })
 
-  it('reprendre depuis JSON = continuer en mémoire', async () => {
+  it('resuming from JSON equals continuing in memory', async () => {
     const s = await createScheduler()
     const t0 = new Date('2026-01-01T00:00:00.000Z'), t1 = new Date('2026-01-03T00:00:00.000Z')
     const c = reviewCard(s, newCard(s, t0), 'good', t0)
     expect(comparable(reviewCard(s, deserializeCard(serializeCard(c)), 'hard', t1))).toEqual(comparable(reviewCard(s, c, 'hard', t1)))
   })
 
-  it('rejette une date invalide', () => {
+  it('rejects an invalid date', () => {
     expect(() => deserializeCard('{"dueAt":"pas une date"}')).toThrow(/Date invalide/)
   })
 
-  it('séquence de référence identique au fichier golden (comparé aussi dans la WebView)', async () => {
+  it('matches the golden reference sequence', async () => {
     const steps = await runGoldenSequence()
     if (!existsSync(GOLDEN) || process.env.UPDATE_GOLDEN) writeFileSync(GOLDEN, JSON.stringify(steps, null, 2) + '\n')
     expect(steps).toEqual(JSON.parse(readFileSync(GOLDEN, 'utf8')))
   })
 
-  it('la séquence est déterministe (2 exécutions)', async () => {
+  it('is deterministic across runs', async () => {
     expect(await runGoldenSequence()).toEqual(await runGoldenSequence())
   })
 })

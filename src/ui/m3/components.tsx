@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 
-/** Small top app bar (64 dp) ; teinte surface container une fois la page défilée (OnScroll). */
+/** Small top app bar (64 dp); surface container tint once the page scrolls (OnScroll). */
 export function TopBar({ title, onBack, backLabel = 'Retour', actions, large = false }: { title: ReactNode; onBack?: () => void; backLabel?: string; actions?: ReactNode; large?: boolean }) {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -39,7 +39,7 @@ export function NavBar({ current, onNavigate }: { current: 'today' | 'notebook';
   )
 }
 
-/** Dialogue M3 (élément <dialog> natif : focus piégé, Échap / retour ferment). */
+/** M3 dialog (native <dialog>: focus trapped, Escape / back closes). */
 export function Dialog({ open, onClose, icon, title, children, actions }: { open: boolean; onClose: () => void; icon?: IconName; title: string; children?: ReactNode; actions: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -62,7 +62,7 @@ export function Dialog({ open, onClose, icon, title, children, actions }: { open
   )
 }
 
-/** Indicateur linéaire (piste + point d'arrêt). */
+/** Linear indicator (track + stop indicator). */
 export function Progress({ value, max, label }: { value: number; max: number; label: string }) {
   const pct = max ? Math.min(100, (value / max) * 100) : 0
   return (

@@ -9,7 +9,7 @@ import { TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
-/** FR-FLOW-01 : saisir un mot complet → choisir/corriger une proposition → enregistrer. */
+/** FR-FLOW-01: type a whole word → pick/correct a proposal → save. */
 export function AddEntryScreen({ initialWord }: { initialWord?: string }) {
   const { snap, reload, back, replace, toast } = useApp()
   const [word, setWord] = useState(initialWord ?? '')

@@ -1,7 +1,7 @@
 /**
- * Enregistreur de traits libres (FR-WRITE-01/04), indépendant de React :
- * l'état vit dans un objet, l'UI ne fait que l'afficher. Aucune analyse,
- * aucun feedback : on conserve la trajectoire et les levées de doigt.
+ * Free-hand stroke recorder (FR-WRITE-01/04), React-independent:
+ * state lives in a plain object, the UI only renders it. No analysis,
+ * no feedback: keeps the path and finger lifts.
  */
 export interface Point { x: number; y: number; t: number }
 export interface Stroke { points: Point[]; cancelled: boolean }
@@ -15,7 +15,7 @@ export interface RecorderState {
 export const emptyRecorder = (): RecorderState => ({ strokes: [], active: null, locked: false })
 
 export function pointerDown(s: RecorderState, pointerId: number, p: Point): RecorderState {
-  if (s.locked || s.active) return s // un seul doigt à la fois ; on ignore le 2e
+  if (s.locked || s.active) return s // one finger at a time; ignore the second
   return { ...s, active: { pointerId, stroke: { points: [p], cancelled: false } } }
 }
 
@@ -24,15 +24,15 @@ export function pointerMove(s: RecorderState, pointerId: number, p: Point): Reco
   return { ...s, active: { pointerId, stroke: { ...s.active.stroke, points: [...s.active.stroke.points, p] } } }
 }
 
-/** pointerup : le trait est conservé. */
+/** pointerup: the stroke is kept. */
 export function pointerUp(s: RecorderState, pointerId: number): RecorderState {
   if (!s.active || s.active.pointerId !== pointerId) return s
   return { ...s, strokes: [...s.strokes, s.active.stroke], active: null }
 }
 
 /**
- * pointercancel (geste système, appel entrant…) : on conserve ce qui a été
- * tracé mais on le marque, pour ne pas perdre silencieusement de l'encre.
+ * pointercancel (system gesture, incoming call…): keep what was drawn
+ * but flag it, so ink is never silently lost.
  */
 export function pointerCancel(s: RecorderState, pointerId: number): RecorderState {
   if (!s.active || s.active.pointerId !== pointerId) return s
@@ -48,7 +48,7 @@ export function clear(s: RecorderState): RecorderState {
   return s.locked ? s : emptyRecorder()
 }
 
-/** « J'ai terminé » : fige la réponse ; irréversible pour cette tentative. */
+/** "Done": freezes the answer; irreversible for this attempt. */
 export function lock(s: RecorderState): RecorderState {
   const strokes = s.active ? [...s.strokes, s.active.stroke] : s.strokes
   return { strokes, active: null, locked: true }

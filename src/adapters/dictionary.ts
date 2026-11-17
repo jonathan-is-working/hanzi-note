@@ -1,4 +1,4 @@
-/** Port Dictionary : fragments locaux CFDICT (fr) + CC-CEDICT (en), servis par la WebView. */
+/** Dictionary port: local CFDICT (fr) + CC-CEDICT (en) shards served by the WebView. */
 import { mergeRows, type DictRow, type Proposal } from '../domain/lexicon'
 import { normalizeUserPinyin, searchKey, toneKey } from '../domain/pinyin'
 import dataManifest from '../assets/data-manifest.json'
@@ -46,7 +46,7 @@ function indexShard(kind: 'by-pinyin' | 'by-fr', key: string): Promise<Index> {
   return idxCache.get(k)!
 }
 
-/** Clé française : identique à scripts/build-data.mjs (frKey). */
+/** French key: must match scripts/build-data.mjs (frKey). */
 export const frKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
 
 async function proposalsFor(cands: Array<[string, string]>, keep: (p: Proposal) => boolean, limit: number): Promise<Proposal[]> {
@@ -59,7 +59,7 @@ async function proposalsFor(cands: Array<[string, string]>, keep: (p: Proposal) 
   return out
 }
 
-/** Pinyin seul (avec ou sans tons) → couples (caractère, pinyin, sens). Tons fournis = filtre strict. */
+/** Pinyin only (with or without tones) → (characters, pinyin, meaning). Given tones filter strictly. */
 export async function lookupByPinyin(pinyin: string, limit = 12): Promise<Proposal[]> {
   const key = searchKey(pinyin)
   if (!key) return []
@@ -70,7 +70,7 @@ export async function lookupByPinyin(pinyin: string, limit = 12): Promise<Propos
   return proposalsFor(filtered.length ? filtered : cands, () => true, limit)
 }
 
-/** Traduction française seule → couples ; sans variante exacte, aucune proposition. */
+/** French translation only → candidates; no exact sense match, no proposal. */
 export async function lookupByFrench(text: string, limit = 12): Promise<Proposal[]> {
   const k = frKey(text)
   const variants = [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')]

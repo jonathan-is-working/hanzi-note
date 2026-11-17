@@ -9,7 +9,7 @@ interface Ctx {
   route: Route
   push: (r: Route) => void
   back: () => void
-  /** Remplace l'écran courant (pas d'entrée d'historique). */
+  /** Replaces the current screen (no history entry). */
   replace: (r: Route) => void
   resetTo: (r: Route) => void
   snap: Snapshot | null
@@ -22,8 +22,8 @@ const AppCtx = createContext<Ctx | null>(null)
 export const useApp = () => useContext(AppCtx)!
 
 /**
- * Navigation par pile synchronisée avec history : le bouton retour Android
- * (WebView) dépile un écran au lieu de quitter l'application.
+ * Stack navigation synced with history: the Android back button
+ * (WebView) pops a screen instead of leaving the app.
  */
 export function AppProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<Route[]>([{ name: 'today' }])
@@ -32,7 +32,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToast] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
 
-  // Seul le résultat du DERNIER rechargement lancé est appliqué (les réponses peuvent arriver dans le désordre).
+  // Only the LATEST reload result is applied (responses may arrive out of order).
   const seq = useRef(0)
   const reload = useCallback(async () => {
     const mine = ++seq.current

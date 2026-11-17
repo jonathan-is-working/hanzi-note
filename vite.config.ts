@@ -6,8 +6,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   test: {
-    // @material/material-color-utilities 0.4.0 publie un import sans extension :
-    // on le fait transformer par Vite au lieu de le laisser au chargeur ESM de Node.
+    // @material/material-color-utilities 0.4.0 ships an extensionless import:
+    // let Vite transform it instead of Node's ESM loader.
     server: { deps: { inline: ['@material/material-color-utilities'] } },
   },
 })

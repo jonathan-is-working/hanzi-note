@@ -40,10 +40,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- FR-NOTIF-01 : rappel inexact uniquement ; on retire la permission déclarée par @capacitor/local-notifications. -->
+    <!-- FR-NOTIF-01: inexact reminder only; drop the permission declared by @capacitor/local-notifications. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
-    <!-- Biométrie déclarée par @capacitor-community/sqlite pour les bases chiffrées : inutile ici. -->
+    <!-- Biometrics declared by @capacitor-community/sqlite for encrypted databases: not used here. -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
 </manifest>

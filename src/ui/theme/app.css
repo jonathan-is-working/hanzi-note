@@ -1,6 +1,6 @@
-/* Styles propres à HanziNote, exclusivement à partir des rôles et tokens M3 (m3.css / theme.ts). */
+/* HanziNote-specific styles, built only from M3 roles and tokens (m3.css / theme.ts). */
 
-/* Héros Aujourd'hui — seul moment « héros » du produit */
+/* Today hero — the product's only hero moment */
 .hero .count { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .hero .skills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 20px 0; }
 .hero .skills > div {
@@ -10,7 +10,7 @@
 .hero .skills b { font: 500 22px/28px var(--md-ref-typeface-brand); }
 .hero .btn.filled { width: 100%; }
 
-/* Heatmap 12 semaines : intensité = primary mélangé à la surface (pas une couleur fixe) */
+/* 12-week heatmap: intensity = primary mixed into the surface (no fixed color) */
 .heatmap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(7, auto); grid-auto-flow: column; gap: 3px; }
 .hm { aspect-ratio: 1; border-radius: var(--md-sys-shape-xs); background: var(--md-sys-color-surface-container-highest); }
 .hm.l1 { background: color-mix(in srgb, var(--md-sys-color-primary) 30%, var(--md-sys-color-surface-container-highest)); }
@@ -31,7 +31,7 @@
 .word-hero .meaning { max-width: 32ch; }
 .word-hero .audio-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
 
-/* Entraîneur de tracé (Hanzi Writer) */
+/* Stroke trainer (Hanzi Writer) */
 .trainer { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .writer {
   align-self: center; border-radius: var(--md-sys-shape-xl); background: var(--app-surface-raised);
@@ -39,7 +39,7 @@
 }
 .writer svg { display: block; }
 
-/* Zone d'écriture libre */
+/* Free-hand writing area */
 .canvas {
   width: 100%; display: block; border-radius: var(--md-sys-shape-xl); background: var(--app-surface-raised);
   box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); touch-action: none; user-select: none; -webkit-user-select: none;
@@ -56,13 +56,13 @@
 }
 .caption { text-align: center; color: var(--md-sys-color-on-surface-variant); }
 
-/* Séance */
+/* Session */
 .review-head { display: flex; flex-direction: column; gap: 12px; padding: 0 var(--gutter) 8px; }
 .prompt-card { background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-xl); padding: 16px 20px; text-align: center; }
 .prompt-hz { text-align: center; padding: 32px 0 24px; }
 .answer-box { background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-xl); padding: 16px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .reveal-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }  /* Décision : 8 dp (4 boutons sur 360 dp) */
+.grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }  /* Decision: 8 dp (4 buttons on 360 dp) */
 .grade.btn { padding: 0 4px; min-height: 56px; }
 .grade small { font: 400 11px/14px var(--md-ref-typeface-plain); letter-spacing: 0.4px; opacity: .9; }
 .grade.again:not(:disabled) { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
@@ -71,7 +71,7 @@
 .grade.confirm { box-shadow: 0 0 0 3px var(--md-sys-color-primary); }
 .sticky-actions { position: sticky; bottom: 0; padding: 12px 0 calc(12px + var(--safe-bottom)); background: var(--md-sys-color-surface); margin-top: 16px; }
 
-/* Aperçu d'import */
+/* Import preview */
 .import-row { background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-lg); padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 .import-row.off { opacity: .6; }
 .import-row .inline { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
@@ -85,8 +85,8 @@ details > summary::-webkit-details-marker { display: none; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .log { font: 400 12px/16px ui-monospace, monospace; padding-left: 18px; word-break: break-all; }
 
-/* Tableau de bord (skill dataviz : marques fines, écart 2 px entre segments, extrémités arrondies 4 px,
-   légende avec valeurs, rampe séquentielle à une teinte, valeur au toucher). */
+/* Dashboard (thin marks, 2 px gap between segments, 4 px rounded ends,
+   legend with values, single-hue sequential ramp, value on tap). */
 .stagebar { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--md-sys-color-surface-container-highest); }
 .stagebar > span { display: block; min-width: 4px; }
 .stagebar > span:first-child { border-radius: 4px 0 0 4px; } .stagebar > span:last-child { border-radius: 0 4px 4px 0; }

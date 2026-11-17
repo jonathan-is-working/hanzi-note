@@ -12,7 +12,7 @@ import { Progress, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
-/** Entraînement libre : illimité, hors calendrier SRS (journal training_event seulement). */
+/** Free training: unlimited, outside the SRS schedule (logs training_event only). */
 export function TrainingScreen() {
   const { snap, back } = useApp()
   const [theme, setTheme] = useState<string | null>(null)
@@ -75,9 +75,9 @@ function Face({ face, w, big, voiceName }: { face: Face; w: TrainingWord; big?: 
 }
 
 /**
- * Une carte d'entraînement : face montrée → réponse (dessin libre si la réponse est le caractère)
- * → révélation → « À revoir » / « Je savais ». Réutilisée par la séance libre et par le
- * réentraînement après « Again » en révision (sans effet sur le SRS).
+ * A practice card: shown face → answer (free drawing when the answer is the character)
+ * → reveal → self-report. Shared by free training and by the
+ * retry after Again in review (no SRS side effect).
  */
 export function PracticeCard({ word, from, to, voice, voiceName, onResult }: { word: TrainingWord; from: Face; to: Face; voice: boolean; voiceName: string | null; onResult: (correct: boolean) => void }) {
   const [revealed, setRevealed] = useState(false)

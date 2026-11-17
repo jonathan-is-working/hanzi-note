@@ -9,7 +9,7 @@ import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
 const dateFr = () => { const d = now().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return d.charAt(0).toUpperCase() + d.slice(1) }
-// Rampe séquentielle à une teinte (primary), du plus clair au plus foncé : nouveaux → maîtrisés.
+// Single-hue sequential ramp (primary), light to dark: new → mastered.
 const STAGE_FILL: Record<Stage, string> = {
   new: 'color-mix(in srgb, var(--md-sys-color-primary) 22%, var(--md-sys-color-surface-container-highest))',
   learning: 'color-mix(in srgb, var(--md-sys-color-primary) 48%, var(--md-sys-color-surface-container-highest))',
@@ -17,7 +17,7 @@ const STAGE_FILL: Record<Stage, string> = {
   mastered: 'var(--md-sys-color-primary)',
 }
 
-/** Tableau de bord : héros (à faire), progression du carnet, 7 jours, compétences, activité. */
+/** Dashboard: hero (due), notebook progress, last 7 days, skills, activity. */
 export function TodayScreen() {
   const { snap, push } = useApp()
   const [cells, setCells] = useState<HeatCell[]>([])
@@ -35,7 +35,7 @@ export function TodayScreen() {
     })
   }, [snap])
 
-  // Stade d'un mot : lecture et écriture, plus l'écoute si elle a été introduite.
+  // Word stage: reading and writing, plus listening once introduced.
   const stages = useMemo(() => {
     const out: Record<Stage, number> = { new: 0, learning: 0, known: 0, mastered: 0 }
     for (const e of snap?.entries ?? []) {

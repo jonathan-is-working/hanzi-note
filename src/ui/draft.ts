@@ -9,7 +9,7 @@ export const draftFromProposal = (word: string, p: Proposal | null, keepNotes = 
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null)
 
-/** Brouillon → ligne entry_revision avec provenance FR-DICT-02. */
+/** Draft → entry_revision row with FR-DICT-02 provenance. */
 export function toNewEntry(d: EntryDraft, proposal: Proposal | null, theme: string | null = null): NewEntry {
   const pinyin = normalizeUserPinyin(d.pinyin)
   const final = { pinyin, meaning_fr: orNull(d.meaning_fr), meaning_en: orNull(d.meaning_en), traditional: orNull(d.traditional) }

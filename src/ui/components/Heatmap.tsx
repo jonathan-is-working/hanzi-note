@@ -1,6 +1,6 @@
 import type { HeatCell } from '../../domain/activity'
 
-/** 12 semaines × 7 jours (FR-ACT-01). Légende textuelle ; l'activité n'est pas la maîtrise. */
+/** 12 weeks × 7 days (FR-ACT-01). Text legend; activity is not mastery. */
 export function Heatmap({ cells }: { cells: HeatCell[] }) {
   const active = cells.filter((c) => c.count > 0).length
   return (

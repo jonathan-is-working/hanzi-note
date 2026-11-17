@@ -1,14 +1,14 @@
 #!/bin/bash
-# Publie release/HanziNote-<version>.apk comme release GitHub v<version> (suivie par Obtainium).
-# Prérequis : scripts/android-release.sh exécuté, arbre git propre, commit poussé, `gh` authentifié.
+# Publishes release/HanziNote-<version>.apk as GitHub release v<version> (tracked by Obtainium).
+# Requires: scripts/android-release.sh run, clean git tree, commit pushed, `gh` authenticated.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 V=$(node -p 'require("./package.json").version')
 APK="release/HanziNote-$V.apk"
-[ -f "$APK" ] || { echo "APK absent : lancer scripts/android-release.sh"; exit 1; }
-[ -z "$(git status --porcelain)" ] || { echo "Arbre git non propre"; exit 1; }
+[ -f "$APK" ] || { echo "APK not found: run scripts/android-release.sh"; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "Git working tree is not clean"; exit 1; }
 git fetch -q origin
-[ "$(git rev-parse HEAD)" = "$(git rev-parse '@{u}')" ] || { echo "HEAD n'est pas poussé"; exit 1; }
+[ "$(git rev-parse HEAD)" = "$(git rev-parse '@{u}')" ] || { echo "HEAD is not pushed"; exit 1; }
 (cd release && sha256sum "HanziNote-$V.apk" > "HanziNote-$V.apk.sha256")
 git tag -a "v$V" -m "HanziNote $V"
 git push -q origin "v$V"

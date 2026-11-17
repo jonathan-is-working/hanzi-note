@@ -2,9 +2,9 @@ import { useRef, type Dispatch, type PointerEvent, type SetStateAction } from 'r
 import * as R from '../../domain/strokeRecorder'
 
 /**
- * Canvas libre (FR-WRITE-01/03/04) : une case par caractère, aucun modèle,
- * aucune ombre, aucun feedback. touch-action:none, pointercancel géré,
- * état tenu par le parent (survit aux rerenders).
+ * Free-hand canvas (FR-WRITE-01/03/04): one box per character, no model,
+ * no shadow, no feedback. touch-action:none, pointercancel handled,
+ * state owned by the parent (survives rerenders).
  */
 const CELL = 100
 export function WritingCanvas({ zones, state, setState }: { zones: number; state: R.RecorderState; setState: Dispatch<SetStateAction<R.RecorderState>> }) {

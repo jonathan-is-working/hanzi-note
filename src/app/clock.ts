@@ -1,7 +1,7 @@
 /**
- * Horloge applicative unique. En build normale : heure système.
- * En build e2e (VITE_E2E=1) seulement : décalage réglable pour simuler des jours
- * (l'image Play Store de l'émulateur n'autorise pas `adb root` pour changer la date).
+ * Single application clock. Regular build: system time.
+ * e2e build only (VITE_E2E=1): adjustable offset to simulate days
+ * (the Play Store emulator image does not allow `adb root` to change the date).
  */
 let offsetMs = 0
 export const now = () => new Date(Date.now() + offsetMs)

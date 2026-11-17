@@ -2,7 +2,7 @@ import type { Proposal, Suggestions } from '../../domain/lexicon'
 import { toMarked } from '../../domain/pinyin'
 import { Icon } from '../m3/Icon'
 
-/** Choix unique parmi les couples (forme, pinyin, sens) du MOT COMPLET : liste segmentée à boutons radio. */
+/** Single choice among (form, pinyin, meaning) of the WHOLE WORD: segmented radio list. */
 export function ProposalList({ s, selected, onSelect }: { s: Suggestions; selected: Proposal | null; onSelect: (p: Proposal | null) => void }) {
   return (
     <fieldset className="section" style={{ border: 'none', padding: 0 }}>

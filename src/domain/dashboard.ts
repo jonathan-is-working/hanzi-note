@@ -1,11 +1,11 @@
-/** Indicateurs du tableau de bord (tirés de l'état du scheduler, jamais du simple volume d'activité). */
+/** Dashboard metrics (derived from scheduler state, never from raw activity volume). */
 export type Stage = 'new' | 'learning' | 'known' | 'mastered'
 export const STAGES: Array<{ id: Stage; label: string }> = [
   { id: 'new', label: 'Nouveaux' }, { id: 'learning', label: 'En apprentissage' }, { id: 'known', label: 'Acquis' }, { id: 'mastered', label: 'Maîtrisés' },
 ]
 export interface CardLite { scheduleStatus: string; stability: number }
 
-/** Stade d'un mot = celui de sa compétence la moins avancée parmi celles introduites. */
+/** A word's stage = that of its least advanced introduced skill. */
 export function stageOf(cards: Array<CardLite | null>): Stage {
   const intro = cards.filter((c): c is CardLite => c !== null)
   if (!intro.length) return 'new'

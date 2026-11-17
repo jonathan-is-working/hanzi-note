@@ -2,17 +2,17 @@
 import { registerPlugin } from '@capacitor/core'
 
 interface DocumentPickerPlugin {
-  /** Ouvre « Enregistrer sous » (ACTION_CREATE_DOCUMENT). Ne JAMAIS y passer le contenu (cf. plugin natif). */
+  /** Opens "Save as" (ACTION_CREATE_DOCUMENT). NEVER pass the content here (see native plugin). */
   createDocument(o: { filename: string; mimeType: string }): Promise<{ uri: string }>
-  /** Écrit `content` en UTF-8 dans une URI obtenue par createDocument. */
+  /** Writes `content` as UTF-8 to a URI returned by createDocument. */
   writeDocument(o: { uri: string; content: string }): Promise<{ bytes: number }>
-  /** Ouvre le sélecteur (ACTION_OPEN_DOCUMENT) et renvoie le texte UTF-8. */
+  /** Opens the picker (ACTION_OPEN_DOCUMENT) and returns the UTF-8 text. */
   openDocument(o: { mimeTypes: string[] }): Promise<{ uri: string; name: string | null; content: string }>
 }
 
 export const DocumentPicker = registerPlugin<DocumentPickerPlugin>('DocumentPicker')
 
-/** Export en deux temps : choisir l'emplacement, puis écrire. */
+/** Two-step export: pick the location, then write. */
 export async function saveTextAs(filename: string, mimeType: string, content: string) {
   const { uri } = await DocumentPicker.createDocument({ filename, mimeType })
   const { bytes } = await DocumentPicker.writeDocument({ uri, content })

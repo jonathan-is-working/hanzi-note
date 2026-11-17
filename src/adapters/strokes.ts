@@ -1,6 +1,6 @@
 /**
- * Port StrokeTrainer : données de traits locales (hanzi-writer-data, Arphic PL),
- * servies depuis public/strokes par la WebView — jamais de réseau.
+ * StrokeTrainer port: local stroke data (hanzi-writer-data, Arphic PL),
+ * served from public/strokes by the WebView — never over the network.
  */
 import type { CharDataLoaderFn, CharacterJson } from 'hanzi-writer'
 import dataManifest from '../assets/data-manifest.json'
@@ -10,13 +10,13 @@ export const STROKE_DATA_MANIFEST = dataManifest.strokes
 let index: Set<string> | null = null
 let loading: Promise<Set<string>> | null = null
 
-/** Charge la liste des caractères couverts (une fois). */
+/** Loads the list of covered characters (once). */
 export function loadStrokeIndex(): Promise<Set<string>> {
   loading ??= fetch('/strokes/index.json').then((r) => r.json() as Promise<string>).then((s) => (index = new Set(s)))
   return loading
 }
 
-/** Synchrone après loadStrokeIndex() ; false tant que l'index n'est pas chargé. */
+/** Synchronous after loadStrokeIndex(); false until the index is loaded. */
 export function hasStrokeData(ch: string): boolean {
   return index?.has(ch) ?? false
 }

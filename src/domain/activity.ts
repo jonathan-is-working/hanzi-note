@@ -1,7 +1,7 @@
 /**
- * Heatmap 12 semaines (FR-ACT-01). Seuls les review_event (épreuves évaluées,
- * Again compris) comptent ; au plus une contribution par (entrée, compétence, date locale).
- * Semaines du lundi au dimanche, la dernière colonne contient aujourd'hui.
+ * 12-week heatmap (FR-ACT-01). Only review_event rows (graded exercises,
+ * Again included) count; at most one contribution per (entry, skill, local date).
+ * Weeks run Monday to Sunday; the last column contains today.
  */
 export interface ActivityEvent { entry_revision_id: string; skill: string; local_date: string }
 export interface HeatCell { date: string; count: number; level: 0 | 1 | 2 | 3 | 4; future: boolean }

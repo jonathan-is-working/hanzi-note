@@ -1,12 +1,12 @@
 /**
- * ReviewPolicy (FR-RATE-01..04, FR-SRS-04, FR-SESSION-01, FR-AUDIO-05). Pur.
+ * ReviewPolicy (FR-RATE-01..04, FR-SRS-04, FR-SESSION-01, FR-AUDIO-05). Pure.
  *
- * Interprétations documentées (URD ambiguë) :
- * - « une preuve SRS par entrée et par séance » : appliqué par JOUR LOCAL — une
- *   entrée évaluée aujourd'hui ne revient pas aujourd'hui, même si un pas court
- *   FSRS la rend due (on privilégie une séance ultérieure).
- * - Limite FR-SRS-04 : 5 INTRODUCTIONS (entrée×compétence) par jour local ;
- *   une seule compétence nouvelle par entrée et par jour.
+ * Documented interpretations:
+ * - "one SRS grade per entry per session" is applied per LOCAL DAY — an
+ *   entry graded today does not come back today, even if a short FSRS step
+ *   makes it due (a later session is preferred).
+ * - FR-SRS-04 limit: 5 INTRODUCTIONS (entry×skill) per local day;
+ *   a single new skill per entry per day.
  */
 export type Skill = 'reading' | 'listening' | 'writing'
 export const SKILLS: Skill[] = ['reading', 'writing', 'listening']
@@ -20,7 +20,7 @@ export const DEFAULT_SESSION_MAX = 20
 export interface EntryView { id: string; created_at_utc: string; hasMeaning: boolean }
 export interface StateView { entry_revision_id: string; skill: Skill; availability: StoredAvailability; due_at_utc: string | null; hasCard: boolean }
 
-/** Disponibilité effective : le contenu et l'audio priment sur l'état stocké. */
+/** Effective availability: content and audio override the stored state. */
 export function effectiveAvailability(entry: EntryView, s: StateView, audioVerified: boolean): EffectiveAvailability {
   if (!entry.hasMeaning) return 'blocked_content'
   if (s.skill === 'listening' && !audioVerified) return 'blocked_audio'
@@ -33,7 +33,7 @@ export interface QueueInput {
   entries: EntryView[]
   states: StateView[]
   audioVerified: ReadonlySet<string>
-  /** Entrées ayant déjà un événement évalué aujourd'hui (date locale). */
+  /** Entries that already have a graded event today (local date). */
   reviewedToday: ReadonlySet<string>
   introducedTodayCount: number
   now: Date
@@ -70,7 +70,7 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
 
   const queue: QueueItem[] = []
   const used = new Set<string>(input.reviewedToday)
-  // Dues : plus ancienne échéance d'abord, compétences entrelacées (reading, writing, listening).
+  // Due: oldest due date first, skills interleaved (reading, writing, listening).
   for (const k of SKILLS) dueBySkill[k].sort((a, b) => a.due - b.due || a.s.entry_revision_id.localeCompare(b.s.entry_revision_id))
   const cursors: Record<Skill, number> = { reading: 0, listening: 0, writing: 0 }
   let progressed = true
@@ -87,7 +87,7 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
     }
   }
 
-  // Nouvelles introductions : ordre de création, une compétence par entrée.
+  // New introductions: creation order, one skill per entry.
   let budget = Math.max(0, newPerDay - input.introducedTodayCount)
   const ordered = [...input.entries].sort((a, b) => a.created_at_utc.localeCompare(b.created_at_utc) || a.id.localeCompare(b.id))
   for (const e of ordered) {
@@ -106,13 +106,13 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
 export interface GradeContext {
   skill: Skill
   solutionRevealedEarly: boolean
-  /** Reading/Listening : identité + sens (+ lecture pour Reading) déclarés corrects. */
+  /** Reading/Listening: identity + meaning (+ reading for Reading) declared correct. */
   recallCorrect?: boolean
-  /** Writing FR-WRITE-02 (i) tous présents, (ii) forme correcte, (iii) aucun indice. */
+  /** Writing FR-WRITE-02: (i) all present, (ii) correct form, (iii) no hint. */
   writing?: { allPresent: boolean; shapeOk: boolean; noHint: boolean }
 }
 
-/** Notes autorisées (FR-RATE-01) : une réponse incorrecte ou révélée trop tôt = Again uniquement. */
+/** Allowed grades (FR-RATE-01): an incorrect or prematurely revealed answer = Again only. */
 export function allowedGrades(c: GradeContext): Grade[] {
   if (c.solutionRevealedEarly) return ['again']
   if (c.skill === 'writing') {
@@ -129,7 +129,7 @@ export const GRADE_LABELS: Record<Grade, { label: string; help: string }> = {
   easy: { label: 'Easy', help: 'immédiat — confirmation demandée' },
 }
 
-/** Date locale figée au moment de l'événement (FR-ACT-01). */
+/** Local date frozen at event time (FR-ACT-01). */
 export function localDateOf(d: Date): { local_date: string; tz_offset_minutes: number } {
   const off = -d.getTimezoneOffset()
   return { local_date: new Date(d.getTime() + off * 60_000).toISOString().slice(0, 10), tz_offset_minutes: off }

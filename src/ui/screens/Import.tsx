@@ -14,8 +14,8 @@ import { useApp } from '../AppContext'
 interface Row { line: ImportLine; proposals: Proposal[]; selected: number; draft: EntryDraft; include: boolean }
 
 /**
- * FR-FLOW-02 : lignes vides supprimées, ordre préservé, doublons signalés,
- * correction dans l'aperçu, enregistrement après confirmation. Jamais de découpage.
+ * FR-FLOW-02: blank lines dropped, order kept, duplicates flagged,
+ * fixes in the preview, saved after confirmation. Never splits words.
  */
 export function ImportScreen() {
   const { snap, reload, back, toast } = useApp()
@@ -26,7 +26,7 @@ export function ImportScreen() {
   const [theme, setTheme] = useState('')
   const [warnings, setWarnings] = useState<string[]>([])
 
-  /** Liste ligne à ligne (texte) ou format JSON « hanzinote-words » (détecté automatiquement). */
+  /** Line-by-line list (text) or "hanzinote-words" JSON (auto-detected). */
   const analyze = async (source = text) => {
     setBusy(true); setErr(null); setWarnings([])
     try {
@@ -59,7 +59,7 @@ export function ImportScreen() {
     for (const [i, w] of parsed.list.words.entries()) {
       const line: ImportLine = { lineNo: i + 1, raw: JSON.stringify(w), simplified: w.hanzi ?? '', pinyinInput: w.pinyin, meaningInput: w.translation, error: null }
       let proposals = w.hanzi ? (await suggest(w.hanzi, lookup)).word : w.pinyin ? await lookupByPinyin(w.pinyin) : await lookupByFrench(w.translation!)
-      // Traduction fournie : les propositions dont le sens la contient passent en tête.
+      // Translation given: proposals whose meaning contains it go first.
       if (w.translation) { const k = frKey(w.translation); proposals = [...proposals].sort((a, b) => Number(frKey(b.meaning_fr ?? '').includes(k)) - Number(frKey(a.meaning_fr ?? '').includes(k))) }
       let idx = proposals.length ? 0 : -1
       if (w.hanzi && w.pinyin) { const want = normalizeUserPinyin(w.pinyin).toLowerCase(); const j = proposals.findIndex((p) => p.pinyin_numbered.toLowerCase() === want); if (j >= 0) idx = j }

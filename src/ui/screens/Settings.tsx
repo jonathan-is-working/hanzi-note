@@ -33,7 +33,7 @@ export function SettingsScreen() {
 
 type Props = { reload: () => Promise<unknown>; toast: (m: string) => void }
 
-/** Thème : mode via groupe connecté (choix exclusif), couleur via liste radio. */
+/** Theme: mode via connected button group (exclusive), color via radio list. */
 function AppearanceSection() {
   const [t, setT] = useState<ThemeSettings>(DEFAULT_THEME)
   useEffect(() => { void db.getSetting<ThemeSettings>('theme', DEFAULT_THEME).then(setT) }, [])
@@ -107,7 +107,7 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
     } catch (e) {
       toast(`Restauration annulée, carnet précédent intact : ${String((e as Error).message ?? e)}`); setBusy(false); setPreview(null); return
     }
-    // La transaction est commitée : on vérifie, et on dit la vérité si l'empreinte diffère.
+    // Transaction committed: verify, and report truthfully if the fingerprint differs.
     const [a, b] = [await fingerprint(preview.backup), await fingerprint(await db.dumpAll())]
     await reload(); void refreshReminder().catch(() => undefined)
     toast(a === b ? `Restauration réussie (empreinte ${a})` : `Restauré, mais le contenu diffère du fichier (${a} ≠ ${b}). Gardez le fichier de sauvegarde.`)
@@ -136,7 +136,7 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
   )
 }
 
-/** FR-AUDIO-01/02 : voix explicite ; changer de voix rend les vérifications « à revérifier ». */
+/** FR-AUDIO-01/02: explicit voice selection. */
 function VoiceSection({ reload, toast }: Props) {
   const [voices, setVoices] = useState<VoiceInfo[] | null>(null)
   const [current, setCurrent] = useState<string | null>(null)
@@ -176,7 +176,7 @@ function VoiceSection({ reload, toast }: Props) {
   )
 }
 
-/** FR-NOTIF-01..03 : opt-in, permission demandée seulement à l'activation, inexact, 1/jour max. */
+/** FR-NOTIF-01..03: opt-in, permission requested only when enabled, inexact, 1/day max. */
 function ReminderSection() {
   const [s, setS] = useState<ReminderSetting>(DEFAULT_REMINDER)
   const [perm, setPerm] = useState<string>('?')
