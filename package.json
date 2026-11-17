@@ -2,7 +2,7 @@
   "name": "hanzinote",
   "private": true,
   "version": "0.3.1",
-  "description": "Carnet personnel de révision du mandarin pour Android, hors ligne (lecture, écoute, écriture ; FSRS-7).",
+  "description": "Personal offline Mandarin review notebook for Android (reading, listening, writing; FSRS-7).",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
