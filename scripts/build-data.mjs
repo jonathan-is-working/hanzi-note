@@ -93,5 +93,6 @@ manifest.npm = Object.entries(lock.packages)
   .map(([path, p]) => ({ name: path.split('node_modules/').at(-1), version: p.version, license: p.license ?? 'voir paquet' }))
   .sort((a, b) => a.name.localeCompare(b.name))
 
+mkdirSync('src/assets', { recursive: true })
 writeFileSync('src/assets/data-manifest.json', JSON.stringify(manifest, null, 2) + '\n')
 console.log(`cfdict ${cf.n} · cedict ${ce.n} · traits ${chars.length}`)
