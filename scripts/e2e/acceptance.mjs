@@ -176,7 +176,7 @@ async function main() {
   const evAfterDouble = await eventCount()
   T.record('AT-11a', evAfterDouble - ev0 === 1, { evenements_ajoutes_par_double_tap: evAfterDouble - ev0 })
   await T.click('', { selector: 'button[aria-label="Quitter la séance"]' }); await T.sleep(500); if ((await T.text()).includes('Quitter sans noter')) await T.click('Quitter sans noter'); await T.sleep(500)
-  const day0 = await runSession((skill) => 'good')
+  const day0 = await runSession(() => 'good')
   const 学生 = (await entryBy('学生'))[0]
   const r0 = await stateOf(学生.id, 'reading')
   await restartKeepDay()
@@ -308,7 +308,7 @@ async function main() {
     const q = await hn(`return (await services.loadSnapshot()).queue.length`)
     if (q >= 10 || d === 24) {
       const t0 = Date.now()
-      const s = await runSession((skill) => (Math.random() < 0.2 ? 'again' : 'good'))
+      const s = await runSession(() => (Math.random() < 0.2 ? 'again' : 'good'))
       if (s.count > best.count) { best = { ...s, seconds: Math.round((Date.now() - t0) / 1000) }; bestDay = d }
     } else await runSession(() => 'good')
   }
@@ -352,7 +352,7 @@ async function main() {
   await T.restart()
   await T.click('', { selector: 'button[aria-label="Paramètres"]' })
   await T.check('Me rappeler'); await T.sleep(2500)
-  sysTap("Don’t allow") || sysTap("Don't allow") || sysTap('DON’T ALLOW')
+  if (!sysTap("Don’t allow")) { if (!sysTap("Don't allow")) sysTap('DON’T ALLOW') }
   await T.waitText('Permission refusée', 8000).catch(() => {})
   const refused = (await T.text()).includes('Permission refusée')
   const toggleOff = await T.js(`[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Me rappeler')).querySelector('input').checked===false`)

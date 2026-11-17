@@ -2,6 +2,15 @@
   "name": "hanzinote",
   "private": true,
   "version": "0.3.1",
+  "description": "Carnet personnel de révision du mandarin pour Android, hors ligne (lecture, écoute, écriture ; FSRS-7).",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jonathan-is-working/hanzi-note.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
