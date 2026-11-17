@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import * as T from './lib.mjs'
 
-const out = process.argv[2] ?? 'docs/screenshots/m3'
+const out = process.argv[2] ?? 'e2e-output/screenshots'
 mkdirSync(out, { recursive: true })
 const shot = (n) => writeFileSync(`${out}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }))
 

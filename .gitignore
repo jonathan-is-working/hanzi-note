@@ -30,5 +30,4 @@ src/assets/data-manifest.json
 release/
 
 # e2e script outputs
-docs/acceptance/results.partial.json
-docs/screenshots/
+e2e-output/
