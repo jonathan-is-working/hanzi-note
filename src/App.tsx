@@ -16,12 +16,12 @@ import { TrainingScreen } from './ui/screens/Training'
 function Shell() {
   const { route, resetTo, error } = useApp()
   useEffect(() => {
-    onTap(() => resetTo({ name: 'today' })) // FR-NOTIF-03 : la notification ouvre Aujourd'hui
-    void refreshReminder().catch(() => undefined) // replanification à l'ouverture (no-op si désactivé)
+    onTap(() => resetTo({ name: 'today' })) // FR-NOTIF-03: the notification opens Today
+    void refreshReminder().catch(() => undefined) // reschedule on launch (no-op when disabled)
   }, [resetTo])
 
   const tab = route.name === 'today' || route.name === 'notebook'
-  // Clé d'écran : rejoue la transition d'entrée à chaque changement de destination.
+  // Screen key: replays the enter transition on every destination change.
   const key = route.name === 'entry' ? `entry-${route.id}` : route.name
   return (
     <div className={`app ${tab ? '' : 'no-nav'}`}>

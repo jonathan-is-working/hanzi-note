@@ -1,7 +1,7 @@
 /**
- * Qualification audio (FR-AUDIO-02/03/05). Une qualification vaut pour UNE
- * entrée (donc une lecture) ET une identité de voix (moteur + voix + locale).
- * Changer de voix ou de moteur rend les vérifications existantes « stale ».
+ * Audio qualification (FR-AUDIO-02/03/05). A qualification applies to ONE
+ * entry (hence one reading) AND one voice identity (engine + voice + locale).
+ * Changing voice or engine makes existing checks stale.
  */
 export type AudioStatus = 'unverified' | 'verified' | 'unavailable' | 'stale'
 

@@ -1,9 +1,9 @@
-// Construit les assets de données embarqués (exécuté au build, hors ligne) :
-//  - public/dict/{cfdict,cedict}/NN.json : dictionnaires prétraités, découpés en 64 fragments
-//  - public/strokes/<car>.json            : données de traits hanzi-writer-data (toutes)
+// Builds the embedded data assets (runs at build time, offline):
+//  - public/dict/{cfdict,cedict}/NN.json : preprocessed dictionaries split into 64 shards
+//  - public/strokes/<char>.json           : hanzi-writer-data stroke data (all characters)
 //  - src/assets/data-manifest.json        : provenance, versions, hashes
-// Les fragments sont des ADAPTATIONS (format seulement, contenu non modifié) redistribuées
-// sous la licence de leur source : CFDICT CC BY-SA 3.0, CC-CEDICT CC BY-SA 4.0.
+// Shards are ADAPTATIONS (format only, content unchanged) redistributed under
+// their source license: CFDICT CC BY-SA 3.0, CC-CEDICT CC BY-SA 4.0.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -51,8 +51,8 @@ const ce = parseU8(ceBuf.toString('utf8'), 'cedict')
 writeShards('public/dict/cedict', ce.shards)
 manifest.dictionaries.cedict = { source_id: 'cedict', source_release: '2026-11-14T02:25:17Z', file: zip, sha256: sha(readFileSync(zip)), entries: ce.n, license: 'CC BY-SA 4.0', url: 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', lang: 'en', modification: 'Reformatage en fragments JSON (clé = simplifié) ; gloses inchangées, « / » remplacé par « ; ».' }
 
-// --- Index inverses (import JSON : pinyin seul ou traduction seule → caractères)
-// Clés identiques à domain/pinyin.searchKey et à dictionary.frKey.
+// --- Reverse indexes (JSON import: pinyin only or translation only → characters)
+// Keys must match domain/pinyin.searchKey and dictionary.frKey.
 const pyKey = (p) => p.toLowerCase().replace(/u:|v/g, 'ü').replace(/[1-5\s'·-]/g, '')
 const frKey = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
 const frVariants = (k) => [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')].filter((x, i, a) => x.length >= 2 && x.length <= 40 && a.indexOf(x) === i)

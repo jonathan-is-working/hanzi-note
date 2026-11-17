@@ -1,4 +1,4 @@
-/** Material Symbols Rounded (Apache-2.0), wght 400 — importés un par un (pas de police d'icônes). */
+/** Material Symbols Rounded (Apache-2.0), wght 400 — imported one by one (no icon font). */
 import type { CSSProperties } from 'react'
 import i_home from '@material-symbols/svg-400/rounded/home.svg?raw'
 import i_homeFill from '@material-symbols/svg-400/rounded/home-fill.svg?raw'
@@ -111,7 +111,7 @@ export type IconName = keyof typeof SVGS
 
 const inner = (svg: string) => svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
 
-/** Icône décorative par défaut (aria-hidden). Donner `label` seulement si elle porte seule le sens. */
+/** Decorative by default (aria-hidden). Pass `label` only when the icon alone carries meaning. */
 export function Icon({ name, size = 24, label, style, className }: { name: IconName; size?: number; label?: string; style?: CSSProperties; className?: string }) {
   return (
     <svg

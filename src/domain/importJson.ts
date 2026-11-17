@@ -1,7 +1,7 @@
 /**
- * Format d'import JSON « hanzinote-words » v1 (voir docs/FORMAT_IMPORT.md) :
+ * "hanzinote-words" v1 JSON import format (see docs/FORMAT_IMPORT.md):
  * { "format": "hanzinote-words", "version": 1, "theme": "…", "words": [ { "hanzi"?, "pinyin"?, "translation"? } ] }
- * Chaque mot donne au moins un des trois champs ; les manquants sont complétés par le dictionnaire.
+ * Each word provides at least one of the three fields; the dictionary fills in the rest.
  */
 export interface JsonWord { hanzi: string | null; pinyin: string | null; translation: string | null }
 export interface WordList { theme: string | null; words: JsonWord[] }

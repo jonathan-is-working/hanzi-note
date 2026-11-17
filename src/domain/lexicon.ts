@@ -1,7 +1,7 @@
 /**
- * Lexicon (FR-DICT-01/02/04, FR-FLOW-01/02). Pur : le dictionnaire est injecté.
- * Règles : mot complet d'abord ; aide caractère par caractère ÉTIQUETÉE, jamais
- * concaténée en sens de mot ; aucune proposition n'est « correcte » par défaut.
+ * Lexicon (FR-DICT-01/02/04, FR-FLOW-01/02). Pure: the dictionary is injected.
+ * Rules: whole word first; per-character help is LABELED, never
+ * concatenated into a word meaning; no proposal is "correct" by default.
  */
 import { searchKey, toneKey } from './pinyin'
 
@@ -17,7 +17,7 @@ export interface DictRow {
 
 export type Confidence = 'dictionary' | 'user' | 'unverified'
 
-/** Couple (forme, lecture, sens) proposé — fusion FR/EN pour une même forme + lecture. */
+/** Proposed (form, reading, meaning) — FR/EN merged for the same form + reading. */
 export interface Proposal {
   simplified: string
   traditional: string | null
@@ -40,13 +40,13 @@ export function mergeRows(rows: DictRow[]): Proposal[] {
     p[field] = p[field] ? `${p[field]} ‖ ${r.gloss}` : r.gloss
     p.sources.push({ source_id: r.source_id, source_release: r.source_release, source_entry_id: r.source_entry_id })
   }
-  // Les entrées avec sens français d'abord ; ordre de la source conservé sinon.
+  // Entries with a French meaning first; source order kept otherwise.
   return [...map.values()].sort((a, b) => Number(b.meaning_fr !== null) - Number(a.meaning_fr !== null))
 }
 
 export interface Suggestions {
   word: Proposal[]
-  /** Aide par caractère, uniquement pour les mots de plusieurs caractères. */
+  /** Per-character help, only for multi-character words. */
   perCharacter: Array<{ character: string; proposals: Proposal[] }>
 }
 
@@ -60,12 +60,12 @@ export async function suggest(word: string, lookup: (w: string) => Promise<DictR
   return { word: mergeRows(wordRows), perCharacter }
 }
 
-/** Provenance stockée dans entry_revision.source_json (FR-DICT-02). */
+/** Provenance stored in entry_revision.source_json (FR-DICT-02). */
 export interface SourceInfo {
   confidence: Confidence
   selected_by_user: boolean
   proposal: Proposal | null
-  /** Champs modifiés par l'utilisateur après sélection d'une proposition. */
+  /** Fields edited by the user after picking a proposal. */
   edited_fields: string[]
 }
 
@@ -79,7 +79,7 @@ export function sourceFor(proposal: Proposal | null, final: { pinyin: string; me
   return { confidence: edited.length ? 'user' : 'dictionary', selected_by_user: true, proposal, edited_fields: edited }
 }
 
-/** Clé de doublon FR-FLOW-02 : forme + lecture + sens pédagogique. */
+/** FR-FLOW-02 duplicate key: form + reading + learner meaning. */
 export function duplicateKey(e: { simplified: string; pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null }): string {
   const meaning = (e.meaning_fr ?? e.meaning_en ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
   return `${e.simplified.normalize('NFC')}|${toneKey(e.pinyin_canonical)}|${meaning}`
@@ -89,7 +89,7 @@ export function hasMeaning(e: { meaning_fr: string | null; meaning_en: string | 
   return Boolean(e.meaning_fr?.trim() || e.meaning_en?.trim())
 }
 
-/** Recherche carnet : hanzi (sous-chaîne), pinyin (sans tons), sens (sous-chaîne, insensible casse/accents). */
+/** Notebook search: hanzi (substring), pinyin (toneless), meaning (substring, case/accent insensitive). */
 export function matches(e: { simplified: string; traditional: string | null; pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null; notes?: string | null }, query: string): boolean {
   const q = query.trim()
   if (!q) return true
@@ -113,9 +113,9 @@ export interface ImportLine {
 }
 
 /**
- * Import multiligne (FR-FLOW-02) : lignes vides supprimées, ordre conservé,
- * formats « 学生 » ou « 学生 | xue2 sheng5 | étudiant » (séparateur | ou tabulation).
- * Jamais de découpage du mot en caractères.
+ * Multi-line import (FR-FLOW-02): blank lines dropped, order kept,
+ * formats "学生" or "学生 | xue2 sheng5 | étudiant" (| or tab separator).
+ * A word is never split into characters.
  */
 export function parseImport(text: string): ImportLine[] {
   const out: ImportLine[] = []

@@ -19,14 +19,14 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Sauvegarde HanziNote via Storage Access Framework (aucune permission de stockage).
- * createDocument : ACTION_CREATE_DOCUMENT, renvoie seulement l'URI.
- * writeDocument  : écrit le contenu UTF-8 ("wt" = tronquer) dans l'URI obtenue.
- * openDocument   : ACTION_OPEN_DOCUMENT puis lecture UTF-8 (limite 32 Mo).
+ * HanziNote backup through the Storage Access Framework (no storage permission).
+ * createDocument: ACTION_CREATE_DOCUMENT, returns the URI only.
+ * writeDocument:  writes UTF-8 content ("wt" = truncate) to that URI.
+ * openDocument:   ACTION_OPEN_DOCUMENT, then reads UTF-8 (32 MB limit).
  *
- * Constat M0 : passer le contenu dans l'appel qui ouvre le sélecteur fait planter
- * l'app (Capacitor sauvegarde les options de l'appel dans le Bundle d'état ;
- * 2,9 Mo > limite Binder → TransactionTooLargeException). D'où deux appels.
+ * Passing the content in the call that opens the picker crashes the app: Capacitor
+ * saves the call options in the state Bundle and 2.9 MB exceeds the Binder limit
+ * (TransactionTooLargeException). Hence two separate calls.
  */
 @CapacitorPlugin(name = "DocumentPicker")
 public class DocumentPickerPlugin extends Plugin {

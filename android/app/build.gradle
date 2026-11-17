@@ -1,6 +1,6 @@
 apply plugin: 'com.android.application'
 
-// Signature release : clé PRIVÉE hors dépôt (~/.hanzinote/keystore.properties), cf. docs/RELEASE.md
+// Release signing: PRIVATE key kept outside the repo (~/.hanzinote/keystore.properties), see docs/RELEASE.md
 def keystorePropsFile = new File(System.getProperty("user.home"), ".hanzinote/keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) { keystorePropsFile.withInputStream { keystoreProps.load(it) } }

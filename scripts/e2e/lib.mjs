@@ -1,5 +1,5 @@
-// Bibliothèque e2e : pilote l'app HanziNote dans l'émulateur/appareil adb via DevTools
-// (lecture DOM, clics) et adb (vrais événements tactiles, kill, permissions, mode avion).
+// e2e library: drives the HanziNote app on an adb emulator/device through DevTools
+// (DOM reads, clicks) and adb (real touch events, kill, permissions, airplane mode).
 import { execFileSync } from 'node:child_process'
 
 export const PKG = 'com.jonathan.hanzinote'
@@ -53,7 +53,7 @@ export async function waitFor(expr, timeout = 8000) {
 export const text = () => js('document.body.innerText')
 export async function waitText(s, timeout = 8000) { return waitFor(`document.body.innerText.includes(${JSON.stringify(s)})`, timeout) }
 
-/** Clique le premier bouton (ou label) dont le texte commence par `label`. */
+/** Clicks the first button (or label) whose text starts with `label`. */
 export async function click(label, { exact = false, selector = 'button', timeout = 6000 } = {}) {
   const expr = `(()=>{const els=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(b=>!b.disabled&&b.getClientRects().length>0);const t=${JSON.stringify(label)};const b=els.find(b=>${exact ? 'b.textContent.trim()===t' : 'b.textContent.trim().startsWith(t)'});if(!b)return false;b.scrollIntoView({block:'center'});b.click();return true})()`
   await waitFor(expr, timeout)
@@ -63,14 +63,14 @@ export async function isEnabled(label) {
   return js(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)}));return b?!b.disabled:null})()`)
 }
 
-/** Remplit un input/textarea React (setter natif + événement input). */
+/** Fills a React input/textarea (native setter + input event). */
 export async function fill(selector, value, index = 0) {
   await waitFor(`document.querySelectorAll(${JSON.stringify(selector)}).length > ${index}`)
   await js(`(()=>{const el=document.querySelectorAll(${JSON.stringify(selector)})[${index}];const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
   await sleep(200)
 }
 
-/** Coche une case dont le libellé commence par `label`. */
+/** Checks the checkbox whose label starts with `label`. */
 export async function check(label, on = true) {
   await waitFor(`(()=>{const l=[...document.querySelectorAll('label')].find(l=>l.textContent.trim().startsWith(${JSON.stringify(label)}));if(!l)return false;const i=l.querySelector('input');if(i.checked!==${on})i.click();return true})()`)
   await sleep(150)
@@ -82,9 +82,9 @@ export async function restart() { disconnect(); forceStop(); await sleep(800); a
 export async function freshInstall() { disconnect(); adb('shell', 'pm', 'clear', PKG); await sleep(500); await launch() }
 export const airplane = (on) => sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`)
 
-// ---------------------------------------------------------- tracés tactiles réels
+// ---------------------------------------------------------- real touch strokes
 let cal = null
-/** Calibre device px ↔ CSS px via une couche plein écran temporaire (aucun bouton touché). */
+/** Calibrates device px ↔ CSS px through a temporary full-screen layer (no button touched). */
 export async function calibrate() {
   await js(`(()=>{const o=document.createElement('div');o.id='__calib';o.style.cssText='position:fixed;inset:0;z-index:99999;background:transparent;touch-action:none';document.body.appendChild(o);return true})()`)
   const dpr = await js('devicePixelRatio'), vh = await js('innerHeight'), vw = await js('innerWidth')
@@ -101,7 +101,7 @@ export async function calibrate() {
   cal = { k, ox: pts[0][0] - seen[0].x * k, oy: pts[0][1] - seen[0].y * k }
   return cal
 }
-/** Trace un trait (points en px CSS du viewport) par événements tactiles réels. */
+/** Draws a stroke (viewport CSS px points) with real touch events. */
 export function touchStroke(cssPoints) {
   const dev = cssPoints.map(([x, y]) => [Math.round(cal.ox + x * cal.k), Math.round(cal.oy + y * cal.k)])
   const cmds = [`input motionevent DOWN ${dev[0][0]} ${dev[0][1]}`, ...dev.slice(1).map(([x, y]) => `input motionevent MOVE ${x} ${y}`), `input motionevent UP ${dev.at(-1)[0]} ${dev.at(-1)[1]}`]

@@ -9,9 +9,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Material You : couleur source dérivée du fond d'écran par Android 12+ (palettes système
- * system_accent1_*). La WebView n'y a pas accès ; l'app régénère le schéma complet avec
- * Material Color Utilities à partir de cette graine.
+ * Material You: source color derived from the wallpaper by Android 12+ (system palettes
+ * system_accent1_*). The WebView cannot read them; the app regenerates the full scheme with
+ * Material Color Utilities from this seed.
  */
 @CapacitorPlugin(name = "SystemTheme")
 public class SystemThemePlugin extends Plugin {
@@ -22,7 +22,7 @@ public class SystemThemePlugin extends Plugin {
         boolean dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         ret.put("dynamicColorAvailable", dynamic);
         if (dynamic) {
-            // Tonalité 500 de la palette d'accent principale (ton ≈ 50) : bonne graine HCT.
+            // Shade 500 of the primary accent palette (tone ≈ 50): a good HCT seed.
             int accent = getContext().getColor(android.R.color.system_accent1_500);
             ret.put("seed", String.format("#%06X", 0xFFFFFF & accent));
         }

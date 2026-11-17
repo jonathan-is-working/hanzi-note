@@ -14,35 +14,35 @@ const valid = () => ({
 })
 
 describe('validateBackup', () => {
-  it('accepte un export valide', () => {
+  it('accepts a valid export', () => {
     expect(validateBackup(JSON.stringify(valid()), 2).ok).toBe(true)
   })
-  it('rejette un JSON tronqué', () => {
+  it('rejects truncated JSON', () => {
     const r = validateBackup(JSON.stringify(valid()).slice(0, 50), 2)
     expect(r.ok).toBe(false)
   })
-  it('rejette une version de schéma différente', () => {
+  it('rejects a different schema version', () => {
     expect(validateBackup(JSON.stringify(valid()), 1).ok).toBe(false)
   })
-  it('rejette une référence orpheline', () => {
+  it('rejects an orphan reference', () => {
     const b = valid(); b.review_events[0]!.entry_revision_id = '99999999-9999-4999-8999-999999999999'
     expect(validateBackup(JSON.stringify(b), 2).ok).toBe(false)
   })
-  it('rejette un id dupliqué et une note inconnue', () => {
+  it('rejects a duplicate id and an unknown grade', () => {
     const b = valid(); b.review_events.push({ ...b.review_events[0]!, rating: 'perfect' })
     const r = validateBackup(JSON.stringify(b), 2)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.errors.join()).toMatch(/dupliqué/)
   })
-  it('rejette une config scheduler inconnue (versions de scheduler validées)', () => {
+  it('rejects an unknown scheduler config', () => {
     const b = valid(); b.skill_states[0]!.scheduler_config_id = 'autre'
     expect(validateBackup(JSON.stringify(b), 2).ok).toBe(false)
   })
-  it('rejette une qualification audio orpheline', () => {
+  it('rejects an orphan audio qualification', () => {
     const b = valid(); b.audio_qualifications[0]!.entry_revision_id = '99999999-9999-4999-8999-999999999999'
     expect(validateBackup(JSON.stringify(b), 2).ok).toBe(false)
   })
-  it('empreinte indépendante de l’ordre', () => {
+  it('computes an order-independent fingerprint', () => {
     const a = valid(); const b = valid()
     b.entry_revisions.push({ ...a.entry_revisions[0]!, id: '00000000-0000-4000-8000-000000000000' })
     a.entry_revisions.unshift({ ...a.entry_revisions[0]!, id: '00000000-0000-4000-8000-000000000000' })

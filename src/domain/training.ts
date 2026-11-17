@@ -1,6 +1,6 @@
 /**
- * Entraînement libre : autant que l'on veut, sans toucher au calendrier SRS.
- * Une « dominante » = une face montrée → une face à retrouver ; « aléatoire » les mélange.
+ * Free training: unlimited, never touches the SRS schedule.
+ * A mode = one face shown → one face to recall; "random" mixes them.
  */
 export type Face = 'hanzi' | 'pinyin' | 'sens' | 'audio'
 export interface TrainingMode { id: string; from: Face; to: Face; label: string }
@@ -15,7 +15,7 @@ export const RANDOM_MODE = 'random'
 
 export interface TrainingWord { id: string; simplified: string; pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null; theme?: string | null }
 
-/** Un mode est jouable pour ce mot si les deux faces existent (audio = voix chinoise disponible). */
+/** A mode is playable for a word when both faces exist (audio = Chinese voice available). */
 export function modeFits(m: TrainingMode, w: TrainingWord, voice: boolean): boolean {
   const has = (f: Face) => f === 'hanzi' ? true : f === 'pinyin' ? !!w.pinyin_canonical.trim() : f === 'sens' ? !!(w.meaning_fr?.trim() || w.meaning_en?.trim()) : voice
   return has(m.from) && has(m.to)
@@ -28,8 +28,8 @@ export function availableModes(words: TrainingWord[], voice: boolean): TrainingM
 export interface Pick { word: TrainingWord; mode: TrainingMode }
 
 /**
- * Tirage pondéré : un mot raté revient plus souvent ; les derniers mots vus sont évités.
- * `rng` injecté pour des tests déterministes.
+ * Weighted draw: missed words come back more often; recently seen words are avoided.
+ * `rng` is injected for deterministic tests.
  */
 export function pickNext(words: TrainingWord[], modeId: string, voice: boolean, recent: string[], misses: ReadonlyMap<string, number>, rng: () => number = Math.random): Pick | null {
   const modes = modeId === RANDOM_MODE ? MODES : MODES.filter((m) => m.id === modeId)

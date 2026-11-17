@@ -1,6 +1,6 @@
 /**
- * Format d'export métier versionné (FR-BACKUP-01/02), distinct du dump SQL
- * du plugin (cf. issue #685). Validation stricte avant toute écriture.
+ * Versioned domain export format (FR-BACKUP-01/02), distinct from the plugin's
+ * SQL dump (see issue #685). Strict validation before any write.
  */
 export const BACKUP_FORMAT = 'hanzinote-backup'
 export const BACKUP_FORMAT_VERSION = 3
@@ -46,7 +46,7 @@ export interface Backup {
   practice_events: PracticeEventRow[]
   scheduler_configs: SchedulerConfigRow[]
   settings: SettingRow[]
-  /** v3+ (absent des sauvegardes v2). */
+  /** v3+ (absent from v2 backups). */
   training_events?: TrainingEventRow[]
 }
 
@@ -152,7 +152,7 @@ export function validateBackup(text: string, supportedSchema: number): Validatio
   return errors.length ? { ok: false, errors } : { ok: true, backup: data as unknown as Backup }
 }
 
-/** Empreinte stable d'un contenu (ordre des lignes trié par id) pour comparer export ↔ restauration. */
+/** Stable content fingerprint (rows sorted by id) to compare export ↔ restore. */
 export function canonicalContent(b: Omit<Backup, 'format' | 'format_version' | 'exported_at_utc' | 'schema_version'>): string {
   const sortBy = <T,>(a: T[], k: (x: T) => string) => [...a].sort((x, y) => k(x).localeCompare(k(y)))
   return JSON.stringify({

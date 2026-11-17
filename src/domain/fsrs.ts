@@ -1,11 +1,11 @@
 /**
- * SchedulerAdapter — seule frontière avec ts-fsrs v6.
+ * SchedulerAdapter — the only boundary with ts-fsrs v6.
  *
- * Constats M0 (vérifiés sur ts-fsrs 6.0.0 installé) :
- * - `DefaultScheduler()` est asynchrone, FSRS-7 par défaut, 34 poids.
- * - La carte contient des objets `Date` (`dueAt`, `lastReviewAt`) : un simple
- *   JSON.parse fait échouer `review()` ("Expected valid Date"). D'où la
- *   (dé)sérialisation explicite ci-dessous.
+ * Notes (verified against ts-fsrs 6.0.0):
+ * - `DefaultScheduler()` is async, FSRS-7 by default, 34 weights.
+ * - The card holds `Date` objects (`dueAt`, `lastReviewAt`): a plain
+ *   JSON.parse makes `review()` fail ("Expected valid Date"). Hence the
+ *   explicit (de)serialization below.
  */
 import { DefaultScheduler, Rating } from 'ts-fsrs'
 
@@ -13,7 +13,7 @@ export const SCHEDULER_LIBRARY = 'ts-fsrs'
 export const SCHEDULER_LIBRARY_VERSION = '6.0.0'
 export const SCHEDULER_MODEL = 'FSRS-7'
 
-/** Configuration figée ; toute modification = nouvel identifiant + migration. */
+/** Frozen configuration; any change = new identifier + migration. */
 export const SCHEDULER_CONFIG = {
   version: 'FSRS-7',
   desiredRetention: 0.9,
@@ -69,15 +69,15 @@ export function reviewCard(scheduler: Scheduler, card: SchedulerCard, grade: Gra
   return scheduler.review({ card, grade: GRADE_TO_RATING[grade], now }).card
 }
 
-/** Champs comparés pour la reproductibilité (cardId est aléatoire). */
+/** Fields compared for reproducibility (cardId is random). */
 export function comparable(card: SchedulerCard) {
   const { cardId: _ignored, ...rest } = card as SchedulerCard & { cardId?: string }
   return JSON.parse(serializeCard(rest as SchedulerCard)) as Record<string, unknown>
 }
 
 /**
- * Séquence de référence SP-D : horodatages fixes, chaque étape repart d'une
- * carte sérialisée puis désérialisée (simule persistance + redémarrage).
+ * Reference sequence: fixed timestamps, each step restarts from a
+ * serialized then deserialized card (simulates persistence + restart).
  */
 export const GOLDEN_SEQUENCE: ReadonlyArray<{ grade: Grade; at: string }> = [
   { grade: 'again', at: '2026-01-01T08:00:00.000Z' },

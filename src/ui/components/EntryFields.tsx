@@ -3,7 +3,7 @@ import { normalizeUserPinyin, toMarked } from '../../domain/pinyin'
 export interface EntryDraft { simplified: string; traditional: string; pinyin: string; meaning_fr: string; meaning_en: string; notes: string }
 export const emptyDraft = (simplified = ''): EntryDraft => ({ simplified, traditional: '', pinyin: '', meaning_fr: '', meaning_en: '', notes: '' })
 
-/** Champs remplis M3. Le pinyin accepte numéros (xue2) ou diacritiques (xué). */
+/** M3 filled fields. Pinyin accepts numbers (xue2) or tone marks (xué). */
 export function EntryFields({ draft, onChange, lockSimplified = false }: { draft: EntryDraft; onChange: (d: EntryDraft) => void; lockSimplified?: boolean }) {
   const set = (k: keyof EntryDraft) => (e: { target: { value: string } }) => onChange({ ...draft, [k]: e.target.value })
   const normalized = normalizeUserPinyin(draft.pinyin)

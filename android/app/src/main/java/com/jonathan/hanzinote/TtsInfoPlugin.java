@@ -9,9 +9,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Identité du moteur TTS (FR-AUDIO-02 : voice_engine). Le plugin
- * @capacitor-community/text-to-speech 8.0.2 utilise le moteur par défaut mais
- * ne l'expose pas (constat M0) ; on le lit ici sans rien synthétiser.
+ * TTS engine identity (FR-AUDIO-02: voice_engine). The
+ * @capacitor-community/text-to-speech 8.0.2 plugin uses the default engine but
+ * does not expose it; read it here without synthesizing anything.
  */
 @CapacitorPlugin(name = "TtsInfo")
 public class TtsInfoPlugin extends Plugin {

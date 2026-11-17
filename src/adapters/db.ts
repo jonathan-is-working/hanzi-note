@@ -1,11 +1,11 @@
 /**
- * Repository SQLite via @capacitor-community/sqlite 8.1.1 (validé en M0, SP-C).
- * Migrations gérées par l'application (table schema_migration).
+ * SQLite repository on @capacitor-community/sqlite 8.1.1.
+ * Migrations are managed by the app (schema_migration table).
  *
- * Constats M0 appliqués :
- * - la connexion refuse une 2e transaction concurrente → toutes les écritures
- *   passent par la file `exclusive` ;
- * - événement + état dans UNE transaction (executeTransaction), idempotence sur event.id.
+ * Constraints:
+ * - the connection rejects a concurrent second transaction → every write
+ *   goes through the `exclusive` queue;
+ * - event + state in ONE transaction (executeTransaction), idempotent on event.id.
  */
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Backup, EntryRevisionRow, ReviewEventRow, SkillStateRow } from '../domain/backup'
@@ -138,7 +138,7 @@ async function migrate(db: SQLiteDBConnection) {
       { statement: 'INSERT INTO schema_migration (version, applied_at_utc) VALUES (?, ?)', values: [v, new Date().toISOString()] },
     ])
   }
-  // Configuration du scheduler figée et identifiée (FR-SRS-02).
+  // Frozen, identified scheduler configuration (FR-SRS-02).
   await db.run('INSERT OR IGNORE INTO scheduler_config (id, library, library_version, model, config_json, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)',
     [F.SCHEDULER_CONFIG_ID, F.SCHEDULER_LIBRARY, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, JSON.stringify(F.SCHEDULER_CONFIG), new Date().toISOString()])
 }
@@ -157,7 +157,7 @@ function insertTask(table: string, row: object, verb = 'INSERT') {
   return { statement: `${verb} INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, values: Object.values(row) as unknown[] }
 }
 
-// ---------------------------------------------------------------- entrées
+// ---------------------------------------------------------------- entries
 
 export type NewEntry = Omit<EntryRevisionRow, 'id' | 'entry_id' | 'created_at_utc' | 'archived_at_utc'>
 
@@ -174,7 +174,7 @@ function entryTasks(e: NewEntry, entryId: string = crypto.randomUUID()) {
   return { rev, tasks: [insertTask('entry_revision', rev), ...freshStates(rev.id, now).map((s) => insertTask('skill_state', s))] }
 }
 
-/** Ajout d'une ou plusieurs entrées (import) en UNE transaction. */
+/** Adds one or more entries (import) in ONE transaction. */
 export const addEntries = exclusive(async (entries: NewEntry[]): Promise<EntryRevisionRow[]> => {
   const db = await openDb()
   const built = entries.map((e) => entryTasks(e))
@@ -194,15 +194,15 @@ export async function entryHistory(entryId: string): Promise<Array<EntryRevision
   return all('SELECT r.*, (SELECT COUNT(*) FROM review_event e WHERE e.entry_revision_id = r.id) AS events FROM entry_revision r WHERE r.entry_id = ? ORDER BY r.created_at_utc', [entryId])
 }
 
-/** Modification non substantielle : notes seulement, SRS conservé. */
+/** Non-substantive edit: notes only, SRS state kept. */
 export const updateNotes = exclusive(async (revId: string, notes: string | null) => {
   const db = await openDb()
   await db.run('UPDATE entry_revision SET notes = ? WHERE id = ?', [notes, revId])
 })
 
 /**
- * Modification substantielle (FR-FLOW-03) : nouvelle révision d'entrée avec SRS
- * réinitialisé ; l'ancienne est archivée avec son historique horodaté.
+ * Substantive edit (FR-FLOW-03): new entry revision with SRS state
+ * reset; the previous one is archived with its timestamped history.
  */
 export const reviseEntry = exclusive(async (oldRevId: string, next: NewEntry): Promise<EntryRevisionRow> => {
   const db = await openDb()
@@ -213,7 +213,7 @@ export const reviseEntry = exclusive(async (oldRevId: string, next: NewEntry): P
   return built.rev
 })
 
-/** Suppression confirmée : archivage si un historique existe (FK RESTRICT), sinon suppression physique. */
+/** Confirmed delete: archive when history exists (FK RESTRICT), hard delete otherwise. */
 export const deleteEntry = exclusive(async (revId: string): Promise<'archived' | 'deleted'> => {
   const db = await openDb()
   const res = await db.query('SELECT (SELECT COUNT(*) FROM review_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM practice_event WHERE entry_revision_id = ?) + (SELECT COUNT(*) FROM audio_qualification WHERE entry_revision_id = ?) AS n', [revId, revId, revId])
@@ -241,7 +241,7 @@ export async function reviewedOn(localDate: string): Promise<Set<string>> {
   return new Set((await all<{ id: string }>('SELECT DISTINCT entry_revision_id AS id FROM review_event WHERE local_date = ?', [localDate])).map((r) => r.id))
 }
 
-/** Introductions du jour = couples (entrée, compétence) dont le PREMIER événement date d'aujourd'hui. */
+/** Today's introductions = (entry, skill) pairs whose FIRST event is dated today. */
 export async function introducedOn(localDate: string): Promise<number> {
   return Number((await all<{ n: number }>('SELECT COUNT(*) AS n FROM (SELECT MIN(local_date) AS d FROM review_event GROUP BY entry_revision_id, skill) WHERE d = ?', [localDate]))[0]!.n)
 }
@@ -261,8 +261,8 @@ export async function practiceCount(revId: string): Promise<number> {
 export type ReviewWriteResult = 'committed' | 'duplicate'
 
 /**
- * FR-SRS-03 / FR-DATA-01 : événement + nouvel état dans UNE transaction ;
- * idempotent sur event.id. La compétence devient « active » (introduite).
+ * FR-SRS-03 / FR-DATA-01: event + new state in ONE transaction;
+ * idempotent on event.id. The skill becomes active (introduced).
  */
 export const recordReview = exclusive(async (event: ReviewEventRow, next: { scheduler_card_json: string; due_at_utc: string }): Promise<ReviewWriteResult> => {
   const db = await openDb()
@@ -283,13 +283,13 @@ export const recordReview = exclusive(async (event: ReviewEventRow, next: { sche
   }
 })
 
-/** Entraînement guidé : diagnostic seulement, ne touche JAMAIS skill_state (FR-RATE-02). */
+/** Guided practice: diagnostic only, NEVER touches skill_state (FR-RATE-02). */
 export const recordPractice = exclusive(async (revId: string, character: string, mistakes: number) => {
   const db = await openDb()
   await db.run('INSERT INTO practice_event (id, entry_revision_id, character, activity, mistakes, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)', [crypto.randomUUID(), revId, character, 'guided_strokes', mistakes, new Date().toISOString()])
 })
 
-/** Contrôle d'intégrité : pour chaque état, reps de la carte == nb d'événements de cette compétence. */
+/** Integrity check: for each state, card reps == number of events for that skill. */
 export async function integrityCheck(): Promise<{ checked: number; mismatches: Array<{ entry_revision_id: string; skill: string; reps: number; events: number }> }> {
   const rows = await all<{ entry_revision_id: string; skill: string; scheduler_card_json: string | null; events: number }>(
     'SELECT s.entry_revision_id, s.skill, s.scheduler_card_json, (SELECT COUNT(*) FROM review_event e WHERE e.entry_revision_id = s.entry_revision_id AND e.skill = s.skill) AS events FROM skill_state s')
@@ -318,7 +318,7 @@ export const clearAudioQualification = exclusive(async (revId: string, v: { voic
   await db.run('DELETE FROM audio_qualification WHERE entry_revision_id = ? AND voice_engine = ? AND voice_id = ? AND android_locale = ?', [revId, v.voice_engine, v.voice_id, v.android_locale])
 })
 
-// ---------------------------------------------------------------- paramètres
+// ---------------------------------------------------------------- settings
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const r = (await all<{ value_json: string }>('SELECT value_json FROM app_setting WHERE key = ?', [key]))[0]
@@ -350,8 +350,8 @@ export async function isBlank(): Promise<boolean> {
 }
 
 /**
- * Restauration (FR-BACKUP-02) : effacement + chargement en UNE transaction ;
- * en cas d'échec, rollback → état précédent intact.
+ * Restore (FR-BACKUP-02): wipe + load in ONE transaction;
+ * on failure, rollback → previous state intact.
  */
 export const replaceAllWith = exclusive(async (b: Backup) => {
   const db = await openDb()
@@ -359,7 +359,7 @@ export const replaceAllWith = exclusive(async (b: Backup) => {
   await db.executeTransaction([
     ...tables.map((t) => ({ statement: `DELETE FROM ${t}` })),
     ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c)),
-    // La configuration courante doit toujours exister (nouvelles cartes après restauration).
+    // The current configuration must always exist (new cards after a restore).
     { statement: 'INSERT OR IGNORE INTO scheduler_config (id, library, library_version, model, config_json, created_at_utc) VALUES (?, ?, ?, ?, ?, ?)',
       values: [F.SCHEDULER_CONFIG_ID, F.SCHEDULER_LIBRARY, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, JSON.stringify(F.SCHEDULER_CONFIG), new Date().toISOString()] },
     ...b.entry_revisions.map((r) => insertTask('entry_revision', r)),
@@ -372,7 +372,7 @@ export const replaceAllWith = exclusive(async (b: Backup) => {
   ])
 })
 
-// ---------------------------------------------------------------- entraînement libre (hors SRS)
+// ---------------------------------------------------------------- free training (outside SRS)
 
 export const recordTraining = exclusive(async (revId: string, mode: string, correct: boolean, at: Date, localDate: string) => {
   const db = await openDb()

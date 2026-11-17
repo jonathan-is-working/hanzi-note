@@ -4,9 +4,9 @@ import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/str
 import { Icon } from '../m3/Icon'
 
 /**
- * Tracé : Animation (ordre et sens), Guidé (contour visible, indice après 2 erreurs),
- * Libre (aucun modèle : le trait du doigt reste affiché, un trait faux est retiré).
- * Dans les deux quiz, un trait refusé ne fait jamais avancer. Aucune note SRS.
+ * Strokes: Animation (order and direction), Guided (outline shown, hint after 2 misses),
+ * Free (no model: the finger stroke stays, a wrong stroke is removed).
+ * In both quizzes a rejected stroke never advances. No SRS grade.
  */
 export const GUIDED_LENIENCY = 1.0
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined

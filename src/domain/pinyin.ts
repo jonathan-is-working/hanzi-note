@@ -1,14 +1,14 @@
 /**
- * Pinyin (FR-DICT-03). Représentation canonique = pinyin numéroté de la source
- * (« xue2 sheng5 », ton neutre = 5), espaces entre syllabes conservés.
- * Affichage = diacritiques. Normalisation Unicode conservatrice (NFC uniquement).
+ * Pinyin (FR-DICT-03). Canonical form = the source's numbered pinyin
+ * ("xue2 sheng5", neutral tone = 5), spaces between syllables kept.
+ * Display = tone marks. Conservative Unicode normalization (NFC only).
  */
 const TONE_MARKS: Record<string, string[]> = {
   a: ['ā', 'á', 'ǎ', 'à'], e: ['ē', 'é', 'ě', 'è'], i: ['ī', 'í', 'ǐ', 'ì'],
   o: ['ō', 'ó', 'ǒ', 'ò'], u: ['ū', 'ú', 'ǔ', 'ù'], ü: ['ǖ', 'ǘ', 'ǚ', 'ǜ'],
 }
 
-/** Une syllabe numérotée → diacritique (règle standard a/e > ou > dernière voyelle). */
+/** One numbered syllable → tone mark (standard rule a/e > ou > last vowel). */
 export function syllableToMarked(syl: string): string {
   const m = syl.match(/^([a-züv:]+?)([1-5])$/i)
   if (!m) return syl.replace(/u:|v/g, 'ü')
@@ -29,7 +29,7 @@ export function syllableToMarked(syl: string): string {
   return base
 }
 
-/** « xue2 sheng5 » → « xuéshēng » (concaténé) ; les syllabes non pinyin sont gardées telles quelles. */
+/** "xue2 sheng5" → "xuéshēng" (joined); non-pinyin syllables are kept as is. */
 export function toMarked(numbered: string, joiner = ''): string {
   return numbered.trim().split(/\s+/).filter(Boolean).map(syllableToMarked).join(joiner)
 }
@@ -37,7 +37,7 @@ export function toMarked(numbered: string, joiner = ''): string {
 const MARK_TO_PLAIN: Record<string, [string, number]> = {}
 for (const [v, marks] of Object.entries(TONE_MARKS)) marks.forEach((mk, i) => { MARK_TO_PLAIN[mk] = [v, i + 1]; MARK_TO_PLAIN[mk.toUpperCase()] = [v.toUpperCase(), i + 1] })
 
-/** Saisie utilisateur (diacritiques, numéros ou mélange) → forme numérotée syllabe par syllabe si possible. */
+/** User input (tone marks, numbers or mixed) → numbered form, syllable by syllable when possible. */
 export function normalizeUserPinyin(input: string): string {
   const s = input.normalize('NFC').trim().replace(/\s+/g, ' ')
   if (!s) return ''
@@ -52,7 +52,7 @@ export function normalizeUserPinyin(input: string): string {
   }).join(' ')
 }
 
-/** Clé de recherche : minuscules, sans tons, sans espaces (« xuesheng »). */
+/** Search key: lowercase, toneless, no spaces ("xuesheng"). */
 export function searchKey(pinyin: string): string {
   let out = ''
   for (const c of pinyin.normalize('NFC').toLowerCase()) {
@@ -62,7 +62,7 @@ export function searchKey(pinyin: string): string {
   return out.replace(/u:|v/g, 'ü').replace(/[1-5\s'·-]/g, '')
 }
 
-/** Clé tonale (homophones stricts) : « xue2sheng5 », ü normalisé. */
+/** Toned key (strict homophones): "xue2sheng5", ü normalized. */
 export function toneKey(numbered: string): string {
   return numbered.toLowerCase().replace(/u:|v/g, 'ü').replace(/\s+/g, '')
 }

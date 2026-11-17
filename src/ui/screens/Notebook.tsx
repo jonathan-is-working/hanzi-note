@@ -6,7 +6,7 @@ import { TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
-/** FR-FLOW-03 : consultation et recherche hanzi / pinyin / sens. Action principale : FAB étendu. */
+/** FR-FLOW-03: browse and search by hanzi / pinyin / meaning. Primary action: extended FAB. */
 export function NotebookScreen() {
   const { snap, push } = useApp()
   const [q, setQ] = useState('')

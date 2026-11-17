@@ -1,9 +1,9 @@
 #!/bin/bash
-# APK release signé pour installation privée (build NORMALE : aucun crochet e2e).
+# Signed release APK for private installation (regular build: no e2e hooks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
-[ -f "$HOME/.hanzinote/keystore.properties" ] || { echo "Clé absente : voir docs/RELEASE.md"; exit 1; }
+[ -f "$HOME/.hanzinote/keystore.properties" ] || { echo "Signing key missing: see docs/RELEASE.md"; exit 1; }
 unset VITE_E2E
 npm test --silent
 npm run build --silent
