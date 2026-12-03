@@ -1,5 +1,6 @@
 import { useRef, type Dispatch, type PointerEvent, type SetStateAction } from 'react'
 import * as R from '../../domain/strokeRecorder'
+import { t } from '../../i18n'
 
 /**
  * Free-hand canvas (FR-WRITE-01/03/04): one box per character, no model,
@@ -18,7 +19,7 @@ export function WritingCanvas({ zones, state, setState }: { zones: number; state
   return (
     <svg
       ref={svg} className={`canvas ${state.locked ? 'locked' : ''}`} viewBox={`0 0 ${width} ${CELL}`} style={{ aspectRatio: `${zones} / 1`, touchAction: 'none' }}
-      aria-label={`zone d'écriture, ${zones} case(s)`}
+      aria-label={t('canvas.label', { n: zones })}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setState((s) => R.pointerDown(s, e.pointerId, pt(e))) }}
       onPointerMove={(e) => setState((s) => R.pointerMove(s, e.pointerId, pt(e)))}
       onPointerUp={(e) => setState((s) => R.pointerUp(s, e.pointerId))}

@@ -3,6 +3,7 @@
  * { "format": "hanzinote-words", "version": 1, "theme": "…", "words": [ { "hanzi"?, "pinyin"?, "translation"? } ] }
  * Each word provides at least one of the three fields; the dictionary fills in the rest.
  */
+import { t } from '../i18n'
 export interface JsonWord { hanzi: string | null; pinyin: string | null; translation: string | null }
 export interface WordList { theme: string | null; words: JsonWord[] }
 export type ParseResult = { ok: true; list: WordList; warnings: string[] } | { ok: false; errors: string[] }
@@ -12,25 +13,25 @@ const HAN = /\p{Script=Han}/u
 
 export function parseWordsJson(text: string): ParseResult {
   let data: unknown
-  try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [`JSON illisible : ${(e as Error).message}`] } }
+  try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [t('json.unreadable', { error: (e as Error).message })] } }
   if (Array.isArray(data)) data = { format: 'hanzinote-words', version: 1, words: data }
-  if (typeof data !== 'object' || data === null) return { ok: false, errors: ['La racine doit être un objet'] }
+  if (typeof data !== 'object' || data === null) return { ok: false, errors: [t('json.rootObject')] }
   const d = data as Record<string, unknown>
   const errors: string[] = []
-  if (d.format !== undefined && d.format !== 'hanzinote-words') errors.push('« format » doit valoir "hanzinote-words"')
-  if (d.version !== undefined && d.version !== 1) errors.push('« version » non prise en charge (attendu : 1)')
-  if (!Array.isArray(d.words)) errors.push('« words » doit être une liste')
+  if (d.format !== undefined && d.format !== 'hanzinote-words') errors.push(t('json.format'))
+  if (d.version !== undefined && d.version !== 1) errors.push(t('json.version'))
+  if (!Array.isArray(d.words)) errors.push(t('json.words'))
   if (errors.length) return { ok: false, errors }
   const warnings: string[] = []
   const words: JsonWord[] = []
   ;(d.words as unknown[]).forEach((w, i) => {
     const o = (typeof w === 'string' ? { hanzi: w } : w) as Record<string, unknown> | null
-    if (!o || typeof o !== 'object') { warnings.push(`mot ${i + 1} ignoré : format invalide`); return }
+    if (!o || typeof o !== 'object') { warnings.push(t('json.wordInvalid', { n: i + 1 })); return }
     const word: JsonWord = { hanzi: str(o.hanzi), pinyin: str(o.pinyin), translation: str(o.translation) }
-    if (!word.hanzi && !word.pinyin && !word.translation) { warnings.push(`mot ${i + 1} ignoré : aucun champ`); return }
-    if (word.hanzi && !HAN.test(word.hanzi)) { warnings.push(`mot ${i + 1} : « hanzi » sans caractère chinois, ignoré`); word.hanzi = null; if (!word.pinyin && !word.translation) return }
+    if (!word.hanzi && !word.pinyin && !word.translation) { warnings.push(t('json.wordEmpty', { n: i + 1 })); return }
+    if (word.hanzi && !HAN.test(word.hanzi)) { warnings.push(t('json.wordNoHan', { n: i + 1 })); word.hanzi = null; if (!word.pinyin && !word.translation) return }
     words.push(word)
   })
-  if (!words.length) return { ok: false, errors: ['Aucun mot exploitable', ...warnings] }
+  if (!words.length) return { ok: false, errors: [t('json.noWords'), ...warnings] }
   return { ok: true, list: { theme: str(d.theme), words }, warnings }
 }

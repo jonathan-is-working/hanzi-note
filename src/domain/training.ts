@@ -3,17 +3,16 @@
  * A mode = one face shown → one face to recall; "random" mixes them.
  */
 export type Face = 'hanzi' | 'pinyin' | 'sens' | 'audio'
-export interface TrainingMode { id: string; from: Face; to: Face; label: string }
+export interface TrainingMode { id: string; from: Face; to: Face }
 
-const FACE_FR: Record<Face, string> = { hanzi: 'Caractère', pinyin: 'Pinyin', sens: 'Traduction', audio: 'Audio' }
 const PAIRS: Array<[Face, Face]> = [
   ['hanzi', 'pinyin'], ['hanzi', 'sens'], ['pinyin', 'hanzi'], ['sens', 'hanzi'],
   ['pinyin', 'sens'], ['sens', 'pinyin'], ['audio', 'hanzi'], ['audio', 'sens'],
 ]
-export const MODES: TrainingMode[] = PAIRS.map(([from, to]) => ({ id: `${from}-${to}`, from, to, label: `${FACE_FR[from]} → ${FACE_FR[to]}` }))
+export const MODES: TrainingMode[] = PAIRS.map(([from, to]) => ({ id: `${from}-${to}`, from, to }))
 export const RANDOM_MODE = 'random'
 
-export interface TrainingWord { id: string; simplified: string; pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null; theme?: string | null }
+export interface TrainingWord { id: string; simplified: string; pinyin_canonical: string; meaning_fr: string | null; meaning_en: string | null; theme?: string | null; traditional?: string | null; notes?: string | null }
 
 /** A mode is playable for a word when both faces exist (audio = Chinese voice available). */
 export function modeFits(m: TrainingMode, w: TrainingWord, voice: boolean): boolean {

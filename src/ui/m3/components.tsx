@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { t } from '../../i18n'
 import { Icon, type IconName } from './Icon'
 
 /** Small top app bar (64 dp); surface container tint once the page scrolls (OnScroll). */
-export function TopBar({ title, onBack, backLabel = 'Retour', actions, large = false }: { title: ReactNode; onBack?: () => void; backLabel?: string; actions?: ReactNode; large?: boolean }) {
+export function TopBar({ title, onBack, backLabel, actions, large = false }: { title: ReactNode; onBack?: () => void; backLabel?: string; actions?: ReactNode; large?: boolean }) {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 4)
@@ -12,7 +13,7 @@ export function TopBar({ title, onBack, backLabel = 'Retour', actions, large = f
   return (
     <header className={`topbar ${scrolled ? 'scrolled' : ''}`}>
       <div className="row">
-        {onBack && <button className="icon-btn" aria-label={backLabel} onClick={onBack}><Icon name="arrow_back" /></button>}
+        {onBack && <button className="icon-btn" aria-label={backLabel ?? t('common.back')} onClick={onBack}><Icon name="arrow_back" /></button>}
         <h1 className={large ? 'headline-m emph' : 'title-l'}>{title}</h1>
         {actions}
       </div>
@@ -22,11 +23,11 @@ export function TopBar({ title, onBack, backLabel = 'Retour', actions, large = f
 
 export function NavBar({ current, onNavigate }: { current: 'today' | 'notebook'; onNavigate: (t: 'today' | 'notebook') => void }) {
   const items: Array<{ id: 'today' | 'notebook'; label: string; icon: IconName; iconOn: IconName }> = [
-    { id: 'today', label: 'Aujourd’hui', icon: 'home', iconOn: 'home-fill' },
-    { id: 'notebook', label: 'Carnet', icon: 'book', iconOn: 'book-fill' },
+    { id: 'today', label: t('nav.today'), icon: 'home', iconOn: 'home-fill' },
+    { id: 'notebook', label: t('nav.notebook'), icon: 'book', iconOn: 'book-fill' },
   ]
   return (
-    <nav className="navbar" aria-label="Navigation principale">
+    <nav className="navbar" aria-label={t('nav.main')}>
       <div className="items">
         {items.map((it) => (
           <button key={it.id} aria-current={current === it.id ? 'page' : undefined} onClick={() => onNavigate(it.id)}>

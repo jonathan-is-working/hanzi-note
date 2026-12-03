@@ -122,12 +122,7 @@ export function allowedGrades(c: GradeContext): Grade[] {
   return c.recallCorrect ? ['again', 'hard', 'good', 'easy'] : ['again']
 }
 
-export const GRADE_LABELS: Record<Grade, { label: string; help: string }> = {
-  again: { label: 'Again', help: 'raté, incomplet ou solution vue avant de répondre' },
-  hard: { label: 'Hard', help: 'correct mais retrouvé difficilement, sans aide' },
-  good: { label: 'Good', help: 'correct et autonome' },
-  easy: { label: 'Easy', help: 'immédiat — confirmation demandée' },
-}
+export const GRADE_LABELS: Record<Grade, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' }
 
 /** Local date frozen at event time (FR-ACT-01). */
 export function localDateOf(d: Date): { local_date: string; tz_offset_minutes: number } {

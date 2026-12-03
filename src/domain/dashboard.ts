@@ -1,8 +1,6 @@
 /** Dashboard metrics (derived from scheduler state, never from raw activity volume). */
 export type Stage = 'new' | 'learning' | 'known' | 'mastered'
-export const STAGES: Array<{ id: Stage; label: string }> = [
-  { id: 'new', label: 'Nouveaux' }, { id: 'learning', label: 'En apprentissage' }, { id: 'known', label: 'Acquis' }, { id: 'mastered', label: 'Maîtrisés' },
-]
+export const STAGES: Stage[] = ['new', 'learning', 'known', 'mastered']
 export interface CardLite { scheduleStatus: string; stability: number }
 
 /** A word's stage = that of its least advanced introduced skill. */

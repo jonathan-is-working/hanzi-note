@@ -42,20 +42,23 @@ const cfPath = 'data/sources/cfdict_2024-12-14.u8'
 const cfBuf = readFileSync(cfPath)
 const cf = parseU8(cfBuf.toString('utf8'), 'cfdict')
 writeShards('public/dict/cfdict', cf.shards)
-manifest.dictionaries.cfdict = { source_id: 'cfdict', source_release: '2024-12-14', file: cfPath, sha256: sha(cfBuf), entries: cf.n, license: 'CC BY-SA 3.0', url: 'https://chine.in/mandarin/dictionnaire/CFDICT/', lang: 'fr', modification: 'Reformatage en fragments JSON (clé = simplifié) ; gloses inchangées, « / » remplacé par « ; ».' }
+manifest.dictionaries.cfdict = { source_id: 'cfdict', source_release: '2024-12-14', file: cfPath, sha256: sha(cfBuf), entries: cf.n, license: 'CC BY-SA 3.0', url: 'https://chine.in/mandarin/dictionnaire/CFDICT/', lang: 'fr', modification: 'Reformatted into JSON shards (key = simplified); glosses unchanged, "/" replaced with ";".' }
 
 // --- CC-CEDICT
 const zip = 'data/sources/cedict_1_0_ts_utf-8_mdbg_2026-11-14.zip'
 const ceBuf = execFileSync('unzip', ['-p', zip, 'cedict_ts.u8'], { maxBuffer: 64 * 1024 * 1024 })
 const ce = parseU8(ceBuf.toString('utf8'), 'cedict')
 writeShards('public/dict/cedict', ce.shards)
-manifest.dictionaries.cedict = { source_id: 'cedict', source_release: '2026-11-14T02:25:17Z', file: zip, sha256: sha(readFileSync(zip)), entries: ce.n, license: 'CC BY-SA 4.0', url: 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', lang: 'en', modification: 'Reformatage en fragments JSON (clé = simplifié) ; gloses inchangées, « / » remplacé par « ; ».' }
+manifest.dictionaries.cedict = { source_id: 'cedict', source_release: '2026-11-14T02:25:17Z', file: zip, sha256: sha(readFileSync(zip)), entries: ce.n, license: 'CC BY-SA 4.0', url: 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', lang: 'en', modification: 'Reformatted into JSON shards (key = simplified); glosses unchanged, "/" replaced with ";".' }
 
 // --- Reverse indexes (JSON import: pinyin only or translation only → characters)
-// Keys must match domain/pinyin.searchKey and dictionary.frKey.
+// Keys must match domain/pinyin.searchKey and dictionary.meaningKey.
 const pyKey = (p) => p.toLowerCase().replace(/u:|v/g, 'ü').replace(/[1-5\s'·-]/g, '')
-const frKey = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
-const frVariants = (k) => [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')].filter((x, i, a) => x.length >= 2 && x.length <= 40 && a.indexOf(x) === i)
+const frKey = (s) => // same normalization for French and English glosses
+   s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
+const FR_ARTICLES = /^(le |la |les |l'|un |une |des |se |s'|etre |faire )/
+const EN_ARTICLES = /^(to |a |an |the )/
+const variants = (k, articles) => [k, k.replace(articles, '')].filter((x, i, a) => x.length >= 2 && x.length <= 40 && a.indexOf(x) === i)
 const bucket = (k) => (/^[a-z]/.test(k) ? k[0] : '_')
 function writeIndex(dir, map) {
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
@@ -63,14 +66,37 @@ function writeIndex(dir, map) {
   for (const [k, v] of map) (shards[bucket(k)] ??= {})[k] = v
   for (const [b, o] of Object.entries(shards)) writeFileSync(join(dir, `${b}.json`), JSON.stringify(o))
 }
-const py = new Map(), fr = new Map()
-const add = (m, k, simp, pinyin) => { const l = m.get(k) ?? m.set(k, []).get(k); if (!l.some((x) => x[0] === simp && x[1] === pinyin) && l.length < 40) l.push([simp, pinyin]) }
-for (const r of ALL_ROWS) {
-  add(py, pyKey(r.pinyin), r.simp, r.pinyin)
-  if (r.sourceId === 'cfdict') for (const seg of r.segs) for (const k of frVariants(frKey(seg))) add(fr, k, r.simp, r.pinyin)
+// Candidates per key, best first: primary sense, word present in both dictionaries, unqualified sense, then most productive word.
+const RARE = /\((literary|archaic|old|dialect|classical|Cantonese|Taiwan|obsolete|onom\.)[^)]*\)/i
+const inBoth = new Set(ALL_ROWS.filter((r) => r.sourceId === 'cfdict').map((r) => r.simp))
+// Commonness proxy (no frequency data): number of distinct headwords containing the word.
+const productivity = new Map()
+for (const w of new Set(ALL_ROWS.map((r) => r.simp))) {
+  const chars = [...w], subs = new Set()
+  for (let i = 0; i < chars.length; i++) for (let j = i + 1; j <= Math.min(chars.length, i + 4); j++) subs.add(chars.slice(i, j).join(''))
+  for (const x of subs) productivity.set(x, (productivity.get(x) ?? 0) + 1)
 }
+const py = new Map(), fr = new Map(), enIdx = new Map()
+const add = (m, k, simp, pinyin, score = 0) => { const l = m.get(k) ?? m.set(k, []).get(k); l.push({ simp, pinyin, score }) }
+for (const r of ALL_ROWS) {
+  add(py, pyKey(r.pinyin), r.simp, r.pinyin, inBoth.has(r.simp) ? 0 : 1)
+  const target = r.sourceId === 'cfdict' ? fr : enIdx
+  r.segs.forEach((seg, pos) => {
+    if (r.sourceId === 'cedict' && /^(CL:|variant of|see |old variant|surname )/.test(seg)) return
+    const score = Math.min(pos, 9) * 10 + (RARE.test(seg) ? 4 : 0) + (inBoth.has(r.simp) ? 0 : 2)
+    for (const k of variants(frKey(seg), r.sourceId === 'cfdict' ? FR_ARTICLES : EN_ARTICLES)) add(target, k, r.simp, r.pinyin, score)
+  })
+}
+const finalize = (m) => {
+  for (const [k, l] of m) {
+    const seen = new Set()
+    m.set(k, l.sort((a, b) => a.score - b.score || (productivity.get(b.simp) ?? 0) - (productivity.get(a.simp) ?? 0)).filter((x) => !seen.has(`${x.simp}|${x.pinyin}`) && seen.add(`${x.simp}|${x.pinyin}`)).slice(0, 40).map((x) => [x.simp, x.pinyin]))
+  }
+}
+finalize(py); finalize(fr); finalize(enIdx)
 writeIndex('public/dict/by-pinyin', py)
 writeIndex('public/dict/by-fr', fr)
+writeIndex('public/dict/by-en', enIdx)
 
 // --- Traits
 const require = createRequire(import.meta.url)
@@ -83,14 +109,14 @@ for (const f of readdirSync(hwd).filter((f) => f.endsWith('.json') && f !== 'pac
   writeFileSync(join('public/strokes', f), buf); chars.push(f.slice(0, -5))
 }
 copyFileSync(join(hwd, 'ARPHICPL.TXT'), 'public/strokes/ARPHICPL.TXT')
-manifest.strokes = { source: 'hanzi-writer-data', version: hwdVersion, characters: chars.length, sha256_all: h.digest('hex'), license: 'Arphic Public License', modification: 'Fichiers copiés sans modification.' }
+manifest.strokes = { source: 'hanzi-writer-data', version: hwdVersion, characters: chars.length, sha256_all: h.digest('hex'), license: 'Arphic Public License', modification: 'Files copied unmodified.' }
 writeFileSync('public/strokes/index.json', JSON.stringify(chars.join('')))
 
 // --- Licences npm de production (depuis package-lock, hors ligne)
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
 manifest.npm = Object.entries(lock.packages)
   .filter(([path, p]) => path.startsWith('node_modules/') && !p.dev && !p.devOptional && !p.optional)
-  .map(([path, p]) => ({ name: path.split('node_modules/').at(-1), version: p.version, license: p.license ?? 'voir paquet' }))
+  .map(([path, p]) => ({ name: path.split('node_modules/').at(-1), version: p.version, license: p.license ?? 'see package' }))
   .sort((a, b) => a.name.localeCompare(b.name))
 
 mkdirSync('src/assets', { recursive: true })

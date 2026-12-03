@@ -48,7 +48,7 @@ public class DocumentPickerPlugin extends Plugin {
     private void onCreateResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
-            call.reject("Annulé par l'utilisateur", "CANCELLED");
+            call.reject("Cancelled by user", "CANCELLED");
             return;
         }
         JSObject ret = new JSObject();
@@ -73,7 +73,7 @@ public class DocumentPickerPlugin extends Plugin {
             ret.put("bytes", bytes.length);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("Écriture impossible : " + e.getMessage(), e);
+            call.reject("Write failed: " + e.getMessage(), e);
         }
     }
 
@@ -97,12 +97,12 @@ public class DocumentPickerPlugin extends Plugin {
     private void onOpenResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
-            call.reject("Annulé par l'utilisateur", "CANCELLED");
+            call.reject("Cancelled by user", "CANCELLED");
             return;
         }
         Uri uri = result.getData().getData();
         try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IllegalStateException("flux d'entrée nul");
+            if (in == null) throw new IllegalStateException("null input stream");
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             int n;

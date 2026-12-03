@@ -10,25 +10,27 @@ import { AudioButton } from '../components/AudioButton'
 import { EntryFields, type EntryDraft } from '../components/EntryFields'
 import { StrokeTrainer } from '../components/StrokeTrainer'
 import { toNewEntry } from '../draft'
+import { formatDate, meaningOf, t } from '../../i18n'
 import { Dialog, TopBar } from '../m3/components'
 import { Icon, type IconName } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
-const SKILLS: Array<{ id: 'reading' | 'writing' | 'listening'; label: string; icon: IconName }> = [
-  { id: 'reading', label: 'Lecture', icon: 'visibility' },
-  { id: 'writing', label: 'Écriture', icon: 'draw' },
-  { id: 'listening', label: 'Écoute', icon: 'hearing' },
+const SKILLS: Array<{ id: 'reading' | 'writing' | 'listening'; icon: IconName }> = [
+  { id: 'reading', icon: 'visibility' },
+  { id: 'writing', icon: 'draw' },
+  { id: 'listening', icon: 'hearing' },
 ]
-const STATUS_FR: Record<string, string> = { new: 'nouveau', learning: 'apprentissage', review: 'révision', relearning: 'réapprentissage' }
+const STATUSES = new Set(['new', 'learning', 'review', 'relearning'])
 
 function stateLabel(s: SkillStateRow | undefined, e: EntryRevisionRow, audioOk: boolean) {
-  if (!hasMeaning(e)) return 'Bloqué : sens non défini'
-  if (s?.skill === 'listening' && !audioOk) return 'Bloqué : audio à vérifier'
-  if (!s?.scheduler_card_json) return 'Pas encore introduit'
+  if (!hasMeaning(e)) return t('entry.blockedMeaning')
+  if (s?.skill === 'listening' && !audioOk) return t('entry.blockedAudio')
+  if (!s?.scheduler_card_json) return t('entry.notIntroduced')
   const c = F.deserializeCard(s.scheduler_card_json)
   const due = new Date(s.due_at_utc!)
-  const when = due <= now() ? 'dû maintenant' : `prochaine le ${due.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`
-  return `${STATUS_FR[c.scheduleStatus] ?? c.scheduleStatus} · ${c.reps} révision(s), ${c.lapses} oubli(s) · ${when}`
+  const when = due <= now() ? t('entry.dueNow') : t('entry.nextOn', { date: formatDate(due, { day: 'numeric', month: 'short' }) })
+  const status = STATUSES.has(c.scheduleStatus) ? t(`status.${c.scheduleStatus}`) : c.scheduleStatus
+  return t('entry.stats', { status, reps: c.reps, lapses: c.lapses, when })
 }
 
 export function EntryScreen({ id }: { id: string }) {
@@ -46,7 +48,7 @@ export function EntryScreen({ id }: { id: string }) {
   }, [id])
   useEffect(() => { void load() }, [load])
 
-  if (!entry) return <><TopBar title={<span className="visually-hidden">Fiche du mot</span>} onBack={back} /><main className="page no-nav" aria-busy="true" /></>
+  if (!entry) return <><TopBar title={<span className="visually-hidden">{t('entry.title')}</span>} onBack={back} /><main className="page no-nav" aria-busy="true" /></>
   const states = snap?.states.filter((s) => s.entry_revision_id === entry.id) ?? []
   const audio = snap?.audio.get(entry.id) ?? 'unverified'
   const source = JSON.parse(entry.source_json) as SourceInfo
@@ -54,7 +56,7 @@ export function EntryScreen({ id }: { id: string }) {
 
   const run = (fn: () => Promise<void>) => async () => {
     setBusy(true)
-    try { await fn() } catch (e) { toast(`Erreur : ${String((e as Error).message ?? e)}`) } finally { setBusy(false); setDialog(null) }
+    try { await fn() } catch (e) { toast(t('common.error', { error: String((e as Error).message ?? e) })) } finally { setBusy(false); setDialog(null) }
   }
 
   const startEdit = () => setEditing({ simplified: entry.simplified, traditional: entry.traditional ?? '', pinyin: entry.pinyin_canonical, meaning_fr: entry.meaning_fr ?? '', meaning_en: entry.meaning_en ?? '', notes: entry.notes ?? '' })
@@ -63,51 +65,51 @@ export function EntryScreen({ id }: { id: string }) {
   const dupOfOther = !!next && !!snap?.entries.some((x) => x.id !== entry.id && duplicateKey(x) === duplicateKey(next))
 
   const saveNotes = run(async () => {
-    await db.updateNotes(entry.id, next!.notes); await load(); await reload(); setEditing(null); toast('Notes enregistrées, révisions conservées')
+    await db.updateNotes(entry.id, next!.notes); await load(); await reload(); setEditing(null); toast(t('entry.notesSaved'))
   })
   const createRevision = run(async () => {
     const src: SourceInfo = { ...source, confidence: 'user', edited_fields: [...new Set([...source.edited_fields, 'edited_after_creation'])] }
     const rev = await db.reviseEntry(entry.id, { ...next!, source_json: JSON.stringify(src) })
-    await reload(); setEditing(null); toast('Nouvelle révision créée, ancien historique conservé'); replace({ name: 'entry', id: rev.id })
+    await reload(); setEditing(null); toast(t('entry.revisionCreated')); replace({ name: 'entry', id: rev.id })
   })
   const del = run(async () => {
     const r = await db.deleteEntry(entry.id)
-    await reload(); toast(r === 'archived' ? 'Mot archivé (historique conservé)' : 'Mot supprimé'); back()
+    await reload(); toast(r === 'archived' ? t('entry.archived') : t('entry.deleted')); back()
   })
 
   if (editing) return (
     <>
-      <TopBar title="Modifier" onBack={() => setEditing(null)} backLabel="Annuler la modification" />
+      <TopBar title={t('common.edit')} onBack={() => setEditing(null)} backLabel={t('entry.cancelEdit')} />
       <main className="page no-nav screen-enter">
         <EntryFields draft={editing} onChange={setEditing} />
         <div className="stack" style={{ marginTop: 16 }} aria-live="polite">
-          {substantial && <p className="note body-m" style={{ margin: 0 }}><Icon name="info" size={20} /><span>Lecture, sens ou forme modifiés : les révisions passées ne concernent plus exactement ce mot. Une <b>nouvelle révision</b> sera créée avec des révisions remises à zéro ; l’ancien historique est conservé.</span></p>}
-          {dupOfOther && <p className="error-box body-m" style={{ margin: 0 }}>Doublon d’une autre entrée.</p>}
+          {substantial && <p className="note body-m" style={{ margin: 0 }}><Icon name="info" size={20} /><span>{t('entry.substantial1')}<b>{t('entry.newRevision')}</b>{t('entry.substantial2')}</span></p>}
+          {dupOfOther && <p className="error-box body-m" style={{ margin: 0 }}>{t('entry.dupOther')}</p>}
         </div>
         <div className="sticky-actions btn-group">
-          <button className="btn outlined m" onClick={() => setEditing(null)}>Annuler</button>
-          <button className="btn filled m" disabled={busy || dupOfOther || !next?.pinyin_canonical} onClick={substantial ? () => setDialog('revise') : saveNotes}>{substantial ? 'Créer la nouvelle révision' : 'Enregistrer les notes'}</button>
+          <button className="btn outlined m" onClick={() => setEditing(null)}>{t('common.cancel')}</button>
+          <button className="btn filled m" disabled={busy || dupOfOther || !next?.pinyin_canonical} onClick={substantial ? () => setDialog('revise') : saveNotes}>{substantial ? t('entry.createRevision') : t('entry.saveNotes')}</button>
         </div>
       </main>
-      <Dialog open={dialog === 'revise'} onClose={() => setDialog(null)} icon="edit" title="Créer une nouvelle révision ?"
-        actions={<><button className="btn text s" onClick={() => setDialog(null)}>Annuler</button><button className="btn text s" disabled={busy} onClick={createRevision}>Créer</button></>}>
-        Les révisions de « {entry.simplified} » repartiront de zéro pour la nouvelle lecture ou le nouveau sens. L’historique actuel reste consultable.
+      <Dialog open={dialog === 'revise'} onClose={() => setDialog(null)} icon="edit" title={t('entry.reviseTitle')}
+        actions={<><button className="btn text s" onClick={() => setDialog(null)}>{t('common.cancel')}</button><button className="btn text s" disabled={busy} onClick={createRevision}>{t('entry.create')}</button></>}>
+        {t('entry.reviseBody', { word: entry.simplified })}
       </Dialog>
     </>
   )
 
   return (
     <>
-      <TopBar title={<span className="visually-hidden">Fiche de {entry.simplified}</span>} onBack={back} actions={!archived && <>
-        <button className="icon-btn" aria-label="Modifier" onClick={startEdit}><Icon name="edit" /></button>
-        <button className="icon-btn" aria-label="Supprimer" onClick={() => setDialog('delete')}><Icon name="delete" /></button>
+      <TopBar title={<span className="visually-hidden">{t('entry.titleOf', { word: entry.simplified })}</span>} onBack={back} actions={!archived && <>
+        <button className="icon-btn" aria-label={t('common.edit')} onClick={startEdit}><Icon name="edit" /></button>
+        <button className="icon-btn" aria-label={t('common.delete')} onClick={() => setDialog('delete')}><Icon name="delete" /></button>
       </>} />
       <main className="page no-nav screen-enter">
-        {archived && <p className="note body-m"><Icon name="info" size={20} />Révision archivée : consultation seule.</p>}
+        {archived && <p className="note body-m"><Icon name="info" size={20} />{t('entry.archivedNote')}</p>}
         <section className="word-hero">
           <span className="hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 96 : [...entry.simplified].length === 3 ? 80 : 60 }}>{entry.simplified}</span>
           <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
-          <span className="body-l meaning">{entry.meaning_fr ?? <i className="on-variant">sens français non défini</i>}</span>
+          <span className="body-l meaning">{meaningOf(entry) ?? <i className="on-variant">{t('entry.noMeaning')}</i>}</span>
           {entry.traditional && entry.traditional !== entry.simplified && <span className="body-s on-variant" lang="zh-TW" translate="no">{entry.traditional}</span>}
           {entry.notes && <span className="body-m on-variant">{entry.notes}</span>}
           {entry.theme && <span className="chip static" style={{ marginTop: 8 }}>{entry.theme}</span>}
@@ -115,19 +117,19 @@ export function EntryScreen({ id }: { id: string }) {
         </section>
 
         <section className="section" aria-labelledby="srs">
-          <h2 id="srs" className="title-s on-variant">Révisions</h2>
+          <h2 id="srs" className="title-s on-variant">{t('entry.reviews')}</h2>
           <ul className="list on-container">
             {SKILLS.map((k) => (
               <li key={k.id}><div className="item static two">
                 <Icon name={k.icon} className="lead-icon" />
-                <span className="grow"><span className="body-l">{k.label}</span><span className="body-m supporting">{stateLabel(states.find((s) => s.skill === k.id), entry, audio === 'verified')}</span></span>
+                <span className="grow"><span className="body-l">{t(`skill.${k.id}`)}</span><span className="body-m supporting">{stateLabel(states.find((s) => s.skill === k.id), entry, audio === 'verified')}</span></span>
               </div></li>
             ))}
           </ul>
         </section>
 
         <section className="section" aria-labelledby="strokes">
-          <h2 id="strokes" className="title-s on-variant">Tracé</h2>
+          <h2 id="strokes" className="title-s on-variant">{t('entry.strokes')}</h2>
           <div className="card">
             <StrokeTrainer text={entry.simplified} onPracticeComplete={(ch, mistakes) => { if (!archived) void db.recordPractice(entry.id, ch, mistakes) }} />
           </div>
@@ -135,9 +137,9 @@ export function EntryScreen({ id }: { id: string }) {
 
       </main>
 
-      <Dialog open={dialog === 'delete'} onClose={() => setDialog(null)} icon="delete" title={`Supprimer « ${entry.simplified} » ?`}
-        actions={<><button className="btn text s" onClick={() => setDialog(null)}>Annuler</button><button className="btn danger-text s" disabled={busy} onClick={del}>Supprimer</button></>}>
-        Si le mot a déjà été révisé, il sera archivé (non effacé) pour préserver l’historique.
+      <Dialog open={dialog === 'delete'} onClose={() => setDialog(null)} icon="delete" title={t('entry.deleteTitle', { word: entry.simplified })}
+        actions={<><button className="btn text s" onClick={() => setDialog(null)}>{t('common.cancel')}</button><button className="btn danger-text s" disabled={busy} onClick={del}>{t('common.delete')}</button></>}>
+        {t('entry.deleteBody')}
       </Dialog>
     </>
   )

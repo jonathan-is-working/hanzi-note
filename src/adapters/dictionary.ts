@@ -1,6 +1,7 @@
 /** Dictionary port: local CFDICT (fr) + CC-CEDICT (en) shards served by the WebView. */
+import { lang, type Lang } from '../i18n'
 import { mergeRows, type DictRow, type Proposal } from '../domain/lexicon'
-import { normalizeUserPinyin, searchKey, toneKey } from '../domain/pinyin'
+import { normalizeUserPinyin, searchKey, toMarked, toneKey } from '../domain/pinyin'
 import dataManifest from '../assets/data-manifest.json'
 
 export const DICTIONARY_MANIFEST = dataManifest.dictionaries
@@ -32,11 +33,11 @@ export async function lookup(word: string): Promise<DictRow[]> {
   return out
 }
 
-// ---------------------------------------------------------------- recherche inverse (import JSON)
+// ---------------------------------------------------------------- reverse lookup (JSON import)
 
 type Index = Record<string, Array<[string, string]>>
 const idxCache = new Map<string, Promise<Index>>()
-function indexShard(kind: 'by-pinyin' | 'by-fr', key: string): Promise<Index> {
+function indexShard(kind: 'by-pinyin' | 'by-fr' | 'by-en', key: string): Promise<Index> {
   const b = /^[a-z]/.test(key) ? key[0]! : '_'
   const k = `${kind}/${b}`
   if (!idxCache.has(k)) {
@@ -46,8 +47,8 @@ function indexShard(kind: 'by-pinyin' | 'by-fr', key: string): Promise<Index> {
   return idxCache.get(k)!
 }
 
-/** French key: must match scripts/build-data.mjs (frKey). */
-export const frKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
+/** Meaning key (French or English gloses): must match scripts/build-data.mjs (frKey). */
+export const meaningKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[«»"!?.]/g, '').replace(/\s+/g, ' ').trim()
 
 async function proposalsFor(cands: Array<[string, string]>, keep: (p: Proposal) => boolean, limit: number): Promise<Proposal[]> {
   const out: Proposal[] = []
@@ -66,17 +67,53 @@ export async function lookupByPinyin(pinyin: string, limit = 12): Promise<Propos
   const cands = (await indexShard('by-pinyin', key))[key] ?? []
   const hasTones = /[1-4]|[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i.test(pinyin)
   const tk = toneKey(normalizeUserPinyin(pinyin))
-  const filtered = hasTones ? cands.filter((c) => toneKey(c[1]) === tk) : cands
+  // Tone marks typed without spaces ("lǎoshī") cannot be split into syllables: compare marked forms instead.
+  const marked = (s: string) => s.normalize('NFC').toLowerCase().replace(/[\s'·-]/g, '')
+  const filtered = hasTones ? cands.filter((c) => toneKey(c[1]) === tk || marked(toMarked(c[1])) === marked(pinyin)) : cands
   return proposalsFor(filtered.length ? filtered : cands, () => true, limit)
 }
 
-/** French translation only → candidates; no exact sense match, no proposal. */
-export async function lookupByFrench(text: string, limit = 12): Promise<Proposal[]> {
-  const k = frKey(text)
-  const variants = [k, k.replace(/^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, '')]
-  for (const v of variants) {
-    const cands = (await indexShard('by-fr', v))[v]
-    if (cands?.length) return proposalsFor(cands, (p) => !!p.meaning_fr, limit)
+const ARTICLES: Record<Lang, RegExp> = { fr: /^(le |la |les |l'|un |une |des |se |s'|etre |faire )/, en: /^(to |a |an |the )/ }
+
+/** Translation only → candidates in one language; no exact sense match, no proposal. */
+async function lookupByMeaning(text: string, language: Lang, limit: number): Promise<Proposal[]> {
+  const k = meaningKey(text)
+  for (const v of [k, k.replace(ARTICLES[language], '')]) {
+    const cands = (await indexShard(`by-${language}`, v))[v]
+    if (cands?.length) return proposalsFor(cands, (p) => !!(language === 'fr' ? p.meaning_fr : p.meaning_en), limit)
   }
   return []
+}
+
+/**
+ * Rank for a searched translation: an exact sense beats a partial match, and an earlier
+ * sense (the word's primary meaning) beats a later one.
+ */
+export function translationRank(meaning: string | null, text: string): number {
+  const k = meaningKey(text)
+  const senses = (meaning ?? '').split(/\s*;\s*/).map(meaningKey)
+  const exact = senses.findIndex((s) => s === k || s.replace(/^(to |a |an |the |le |la |les |l'|un |une )/, '') === k)
+  if (exact >= 0) return exact
+  return senses.some((s) => s.includes(k)) ? 100 : 1000
+}
+
+const RARE = /\((literary|archaic|old|dialect|classical|Cantonese|Taiwan|obsolete|onom\.)[^)]*\)|\b(variant of|surname)\b/i
+
+/** Score of a candidate for a searched translation (lower is better); ties favor common, non-literary words. */
+export function proposalScore(p: Pick<Proposal, 'meaning_fr' | 'meaning_en'>, language: Lang, text: string): number {
+  const [own, other] = language === 'fr' ? [p.meaning_fr, p.meaning_en] : [p.meaning_en, p.meaning_fr]
+  const k = meaningKey(text)
+  const sense = (own ?? '').split(/\s*;\s*/).find((s) => meaningKey(s).replace(/^(to |a |an |the |le |la |les |l'|un |une )/, '') === k.replace(/^(to |a |an |the |le |la |les |l'|un |une )/, ''))
+  return translationRank(own, text) * 10 + (sense && RARE.test(sense) ? 4 : sense && /\(/.test(sense) ? 1 : 0) + (other ? 0 : 2)
+}
+
+/** Translation only: tries the interface language first, then the other one. */
+export async function lookupByTranslation(text: string, limit = 12): Promise<{ proposals: Proposal[]; language: Lang }> {
+  const order: Lang[] = lang() === 'fr' ? ['fr', 'en'] : ['en', 'fr']
+  for (const language of order) {
+    const all = await lookupByMeaning(text, language, 40)
+    const score = (p: Proposal) => proposalScore(p, language, text)
+    if (all.length) return { proposals: [...all].sort((x, y) => score(x) - score(y)).slice(0, limit), language }
+  }
+  return { proposals: [], language: order[0]! }
 }

@@ -32,7 +32,7 @@ describe('validateBackup', () => {
     const b = valid(); b.review_events.push({ ...b.review_events[0]!, rating: 'perfect' })
     const r = validateBackup(JSON.stringify(b), 2)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.errors.join()).toMatch(/dupliqué/)
+    if (!r.ok) expect(r.errors.join()).toMatch(/duplicate/)
   })
   it('rejects an unknown scheduler config', () => {
     const b = valid(); b.skill_states[0]!.scheduler_config_id = 'autre'
