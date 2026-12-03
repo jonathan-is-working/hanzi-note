@@ -10,7 +10,17 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+coverage/
+*.tsbuildinfo
 *.local
+
+# Environment & signing secrets
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+keystore.properties
 
 # Editor directories and files
 .vscode/*
