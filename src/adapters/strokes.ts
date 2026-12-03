@@ -24,7 +24,7 @@ export function hasStrokeData(ch: string): boolean {
 const cache = new Map<string, Promise<CharacterJson>>()
 export const loadCharData: CharDataLoaderFn = (ch, onLoad, onError) => {
   void loadStrokeIndex().then((idx) => {
-    if (!idx.has(ch)) { onError(new Error(`Tracé indisponible : ${ch}`)); return }
+    if (!idx.has(ch)) { onError(new Error(`No stroke data: ${ch}`)); return }
     if (!cache.has(ch)) cache.set(ch, fetch(`/strokes/${encodeURIComponent(ch)}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<CharacterJson> }))
     cache.get(ch)!.then(onLoad, (e) => { cache.delete(ch); onError(e) })
   })

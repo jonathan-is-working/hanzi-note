@@ -12,6 +12,11 @@ describe('pinyin', () => {
     expect(normalizeUserPinyin('nǚ')).toBe('nu:3')
     expect(normalizeUserPinyin('  hang2 ')).toBe('hang2')
   })
+  it.each([
+    ['tiānqì', 'tian1 qi4'], ['zěnmeyàng', 'zen3 me5 yang4'], ['jīngcháng', 'jing1 chang2'], ['chángcháng', 'chang2 chang2'],
+    ['yǒushíhou', 'you3 shi2 hou5'], ['hěnshǎo', 'hen3 shao3'], ['cóngbù', 'cong2 bu4'], ['zǒngshì', 'zong3 shi4'],
+    ['xīān', 'xi1 an1'], ['xiān', 'xian1'], ["Xī'ān", 'Xi1 an1'], ['nǚ’ér', 'nu:3 er2'], ['tian1qi4', 'tian1 qi4'], ['fangan', 'fan5 gan5'],
+  ])('segments unspaced pinyin %s → %s', (input, out) => expect(normalizeUserPinyin(input)).toBe(out))
   it('builds a toneless search key', () => {
     expect(searchKey('xue2 sheng5')).toBe('xuesheng')
     expect(searchKey('xuéshēng')).toBe('xuesheng')

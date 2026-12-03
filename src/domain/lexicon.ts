@@ -3,6 +3,7 @@
  * Rules: whole word first; per-character help is LABELED, never
  * concatenated into a word meaning; no proposal is "correct" by default.
  */
+import { t } from '../i18n'
 import { searchKey, toneKey } from './pinyin'
 
 export interface DictRow {
@@ -128,7 +129,7 @@ export function parseImport(text: string): ImportLine[] {
       lineNo: i + 1, raw, simplified,
       pinyinInput: parts[1]?.trim() || null,
       meaningInput: parts.slice(2).join(' | ').trim() || null,
-      error: !CJK.test(simplified) ? 'aucun caractère chinois dans le premier champ' : null,
+      error: !CJK.test(simplified) ? t('lexicon.noChinese') : null,
     })
   })
   return out

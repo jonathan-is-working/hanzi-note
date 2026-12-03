@@ -5,6 +5,8 @@ import './ui/theme/app.css'
 import App from './App.tsx'
 import { getSetting } from './adapters/db'
 import { applyTheme, DEFAULT_THEME, readSystemInfo, type ThemeSettings } from './ui/theme/theme'
+import { setLang, type LangPref } from './i18n'
+import { DEFAULT_LANG } from './ui/language'
 
 // e2e test hooks (DevTools driving), absent from the regular build.
 if (import.meta.env.VITE_E2E === '1') {
@@ -17,6 +19,9 @@ if (import.meta.env.VITE_E2E === '1') {
 applyTheme(DEFAULT_THEME)
 void Promise.all([readSystemInfo(), getSetting<ThemeSettings>('theme', DEFAULT_THEME).catch(() => DEFAULT_THEME)])
   .then(([, t]) => applyTheme(t))
+// Language: system default first, then the saved preference.
+setLang(DEFAULT_LANG)
+void getSetting<LangPref>('language', DEFAULT_LANG).then(setLang, () => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

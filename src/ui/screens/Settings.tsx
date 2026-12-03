@@ -1,29 +1,32 @@
 import { useEffect, useState } from 'react'
 import * as db from '../../adapters/db'
-import { DocumentPicker, saveTextAs } from '../../adapters/documents'
+import { DocumentPicker, isCancelled, saveTextAs } from '../../adapters/documents'
 import * as reminders from '../../adapters/reminders'
-import { isChinese, listVoices, speak, type VoiceInfo } from '../../adapters/tts'
+import { defaultChineseVoice, isChinese, listVoices, speak, type VoiceInfo } from '../../adapters/tts'
 import { DEFAULT_REMINDER, getReminderSetting, getVoiceName, refreshReminder, type ReminderSetting } from '../../app/services'
 import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, canonicalContent, validateBackup, type Backup } from '../../domain/backup'
 import { Dialog, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { applyTheme, DEFAULT_THEME, dynamicColorAvailable, type ColorSource, type ThemeMode, type ThemeSettings } from '../theme/theme'
 import { useApp } from '../AppContext'
+import { formatDateTime, setLang, t, type LangPref } from '../../i18n'
+import { DEFAULT_LANG } from '../language'
 
 export function SettingsScreen() {
   const { push, reload, toast, snap, back } = useApp()
   return (
     <>
-      <TopBar title="Paramètres" onBack={back} />
+      <TopBar title={t('settings.title')} onBack={back} />
       <main className="page no-nav screen-enter">
         <AppearanceSection />
+        <LanguageSection />
         <BackupSection reload={reload} toast={toast} entries={snap?.entries.length ?? 0} />
         <VoiceSection reload={reload} toast={toast} />
         <ReminderSection />
         <section className="section" aria-labelledby="about">
-          <h2 id="about" className="title-s on-variant">À propos</h2>
+          <h2 id="about" className="title-s on-variant">{t('settings.about')}</h2>
           <div className="list">
-            <button className="item" onClick={() => push({ name: 'licenses' })}><Icon name="license" className="lead-icon" /><span className="grow body-l">Sources et licences</span></button>
+            <button className="item" onClick={() => push({ name: 'licenses' })}><Icon name="license" className="lead-icon" /><span className="grow body-l">{t('settings.licenses')}</span></button>
           </div>
         </section>
       </main>
@@ -35,28 +38,51 @@ type Props = { reload: () => Promise<unknown>; toast: (m: string) => void }
 
 /** Theme: mode via connected button group (exclusive), color via radio list. */
 function AppearanceSection() {
-  const [t, setT] = useState<ThemeSettings>(DEFAULT_THEME)
-  useEffect(() => { void db.getSetting<ThemeSettings>('theme', DEFAULT_THEME).then(setT) }, [])
-  const save = (next: ThemeSettings) => { setT(next); applyTheme(next); void db.setSetting('theme', next) }
+  const [theme, setTheme] = useState<ThemeSettings>(DEFAULT_THEME)
+  useEffect(() => { void db.getSetting<ThemeSettings>('theme', DEFAULT_THEME).then(setTheme) }, [])
+  const save = (next: ThemeSettings) => { setTheme(next); applyTheme(next); void db.setSetting('theme', next) }
   const modes: Array<{ id: ThemeMode; label: string; icon: 'palette' | 'light_mode' | 'dark_mode' }> = [
-    { id: 'system', label: 'Système', icon: 'palette' }, { id: 'light', label: 'Clair', icon: 'light_mode' }, { id: 'dark', label: 'Sombre', icon: 'dark_mode' },
+    { id: 'system', label: t('theme.system'), icon: 'palette' }, { id: 'light', label: t('theme.light'), icon: 'light_mode' }, { id: 'dark', label: t('theme.dark'), icon: 'dark_mode' },
   ]
   const dyn = dynamicColorAvailable()
   const colors: Array<{ id: ColorSource; label: string; sub: string; disabled?: boolean }> = [
-    { id: 'wallpaper', label: 'Couleurs du fond d’écran', sub: dyn ? 'Material You' : 'Indisponible : Android 12 ou plus requis', disabled: !dyn },
-    { id: 'cinnabar', label: 'Cinabre', sub: 'Couleur propre à HanziNote' },
+    { id: 'wallpaper', label: t('color.wallpaper'), sub: dyn ? t('color.wallpaperSub') : t('color.unavailable'), disabled: !dyn },
+    { id: 'cinnabar', label: t('color.cinnabar'), sub: t('color.cinnabarSub') },
   ]
   return (
     <section className="section" aria-labelledby="appearance">
-      <h2 id="appearance" className="title-s on-variant">Apparence</h2>
-      <div className="cbg" role="radiogroup" aria-label="Thème">
-        {modes.map((m) => <button key={m.id} role="radio" aria-checked={t.mode === m.id} onClick={() => save({ ...t, mode: m.id })}><Icon name={m.icon} size={18} />{m.label}</button>)}
+      <h2 id="appearance" className="title-s on-variant">{t('settings.appearance')}</h2>
+      <div className="cbg" role="radiogroup" aria-label={t('theme.label')}>
+        {modes.map((m) => <button key={m.id} role="radio" aria-checked={theme.mode === m.id} onClick={() => save({ ...theme, mode: m.id })}><Icon name={m.icon} size={18} />{m.label}</button>)}
       </div>
-      <div className="list" role="radiogroup" aria-label="Couleurs" style={{ marginTop: 8 }}>
+      <div className="list" role="radiogroup" aria-label={t('color.label')} style={{ marginTop: 8 }}>
         {colors.map((c) => (
           <label key={c.id} className="item check-row two" style={{ opacity: c.disabled ? 0.38 : 1 }}>
-            <input type="radio" name="color" disabled={c.disabled} checked={t.color === c.id && !c.disabled} onChange={() => save({ ...t, color: c.id })} />
+            <input type="radio" name="color" disabled={c.disabled} checked={theme.color === c.id && !c.disabled} onChange={() => save({ ...theme, color: c.id })} />
             <span className="grow"><span className="body-l">{c.label}</span><span className="body-m supporting">{c.sub}</span></span>
+          </label>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Interface language: follows the system unless forced. */
+function LanguageSection() {
+  const [pref, setPref] = useState<LangPref>(DEFAULT_LANG)
+  useEffect(() => { void db.getSetting<LangPref>('language', DEFAULT_LANG).then(setPref) }, [])
+  const choose = (p: LangPref) => { setPref(p); setLang(p); void db.setSetting('language', p) }
+  const options: Array<{ id: LangPref; label: string }> = [
+    { id: 'system', label: t('language.system') }, { id: 'en', label: t('language.en') }, { id: 'fr', label: t('language.fr') },
+  ]
+  return (
+    <section className="section" aria-labelledby="language">
+      <h2 id="language" className="title-s on-variant">{t('language.title')}</h2>
+      <div className="list" role="radiogroup" aria-labelledby="language">
+        {options.map((o) => (
+          <label key={o.id} className="item check-row">
+            <input type="radio" name="language" checked={pref === o.id} onChange={() => choose(o.id)} />
+            <span className="grow body-l" lang={o.id === 'system' ? undefined : o.id}>{o.label}</span>
           </label>
         ))}
       </div>
@@ -85,8 +111,8 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
       const backup: Backup = { format: BACKUP_FORMAT, format_version: BACKUP_FORMAT_VERSION, exported_at_utc: at, schema_version: await db.schemaVersion(), ...content }
       const res = await saveTextAs(`hanzinote-${at.slice(0, 10)}.json`, 'application/json', JSON.stringify(backup))
       await db.setSetting('last_export_utc', at); setLast(at)
-      toast(`Sauvegarde écrite (${Math.round(res.bytes / 1024)} Ko, empreinte ${await fingerprint(content)})`)
-    } catch (e) { if (!String(e).includes('Annulé')) toast(`Export impossible : ${String((e as Error).message ?? e)}`) } finally { setBusy(false) }
+      toast(t('backup.written', { kb: Math.round(res.bytes / 1024), fp: await fingerprint(content) }))
+    } catch (e) { if (!isCancelled(e)) toast(t('backup.exportFailed', { error: String((e as Error).message ?? e) })) } finally { setBusy(false) }
   }
 
   const pick = async () => {
@@ -96,7 +122,7 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
       const v = validateBackup(f.content, db.SCHEMA_VERSION)
       if (!v.ok) { setErrors(v.errors.slice(0, 8)); return }
       setPreview({ backup: v.backup, name: f.name, blank: await db.isBlank() })
-    } catch (e) { if (!String(e).includes('Annulé')) toast(`Lecture impossible : ${String((e as Error).message ?? e)}`) }
+    } catch (e) { if (!isCancelled(e)) toast(t('backup.readFailed', { error: String((e as Error).message ?? e) })) }
   }
 
   const restore = async () => {
@@ -105,31 +131,31 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
     try {
       await db.replaceAllWith(preview.backup)
     } catch (e) {
-      toast(`Restauration annulée, carnet précédent intact : ${String((e as Error).message ?? e)}`); setBusy(false); setPreview(null); return
+      toast(t('backup.restoreFailed', { error: String((e as Error).message ?? e) })); setBusy(false); setPreview(null); return
     }
     // Transaction committed: verify, and report truthfully if the fingerprint differs.
     const [a, b] = [await fingerprint(preview.backup), await fingerprint(await db.dumpAll())]
     await reload(); void refreshReminder().catch(() => undefined)
-    toast(a === b ? `Restauration réussie (empreinte ${a})` : `Restauré, mais le contenu diffère du fichier (${a} ≠ ${b}). Gardez le fichier de sauvegarde.`)
+    toast(a === b ? t('backup.restored', { fp: a }) : t('backup.restoredMismatch', { a, b }))
     setPreview(null); setBusy(false)
   }
 
   return (
     <section className="section" aria-labelledby="backup">
-      <h2 id="backup" className="title-s on-variant">Sauvegarde</h2>
+      <h2 id="backup" className="title-s on-variant">{t('backup.title')}</h2>
       <div className="list">
         <button className="item two" disabled={busy} onClick={doExport}><Icon name="upload" className="lead-icon" />
-          <span className="grow"><span className="body-l">Exporter le carnet…</span><span className="body-m supporting">{last ? `Dernier export : ${new Date(last).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Jamais exporté · le carnet n’est que sur ce téléphone'}</span></span></button>
+          <span className="grow"><span className="body-l">{t('backup.export')}</span><span className="body-m supporting">{last ? t('backup.lastExport', { date: formatDateTime(new Date(last)) }) : t('backup.never')}</span></span></button>
         <button className="item two" disabled={busy} onClick={pick}><Icon name="download" className="lead-icon" />
-          <span className="grow"><span className="body-l">Restaurer…</span><span className="body-m supporting">Depuis un fichier .json exporté</span></span></button>
+          <span className="grow"><span className="body-l">{t('backup.restore')}</span><span className="body-m supporting">{t('backup.restoreSub')}</span></span></button>
       </div>
-      {errors.length > 0 && <div className="error-box body-m" role="alert">Fichier refusé, rien n’a été modifié :<ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
-      <Dialog open={!!preview} onClose={() => setPreview(null)} icon="download" title={preview?.blank ? 'Restaurer ce carnet ?' : 'Remplacer le carnet ?'}
-        actions={<><button className="btn text s" onClick={() => setPreview(null)}>Annuler</button><button className={preview?.blank ? 'btn text s' : 'btn danger-text s'} disabled={busy} onClick={restore}>{preview?.blank ? 'Restaurer' : 'Remplacer'}</button></>}>
+      {errors.length > 0 && <div className="error-box body-m" role="alert">{t('backup.rejected')}<ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
+      <Dialog open={!!preview} onClose={() => setPreview(null)} icon="download" title={preview?.blank ? t('backup.restoreTitle') : t('backup.replaceTitle')}
+        actions={<><button className="btn text s" onClick={() => setPreview(null)}>{t('common.cancel')}</button><button className={preview?.blank ? 'btn text s' : 'btn danger-text s'} disabled={busy} onClick={restore}>{preview?.blank ? t('backup.restoreAction') : t('backup.replaceAction')}</button></>}>
         {preview && <>
-          <p style={{ margin: '0 0 8px' }}><b>{preview.name ?? 'fichier'}</b>, exporté le {new Date(preview.backup.exported_at_utc).toLocaleString('fr-FR')}.</p>
-          <p style={{ margin: '0 0 8px' }}>{preview.backup.entry_revisions.filter((r) => !r.archived_at_utc).length} mots · {preview.backup.review_events.length} révisions.</p>
-          {!preview.blank && <p style={{ margin: 0 }}>Le carnet actuel ({entries} entrées) sera <b>entièrement remplacé</b>. En cas d’échec, il reste intact.</p>}
+          <p style={{ margin: '0 0 8px' }}><b>{preview.name ?? t('backup.file')}</b>{t('backup.exportedOn', { date: formatDateTime(new Date(preview.backup.exported_at_utc)) })}</p>
+          <p style={{ margin: '0 0 8px' }}>{t('backup.counts', { words: preview.backup.entry_revisions.filter((r) => !r.archived_at_utc).length, reviews: preview.backup.review_events.length })}</p>
+          {!preview.blank && <p style={{ margin: 0 }}>{t('backup.replace1', { n: entries })}<b>{t('backup.replaceBold')}</b>{t('backup.replace2')}</p>}
         </>}
       </Dialog>
     </section>
@@ -148,29 +174,29 @@ function VoiceSection({ reload, toast }: Props) {
         const zh = all.filter((v) => isChinese(v.lang))
         setVoices(zh); setCurrent(cur)
         if (!cur && zh.length) {
-          const pickDefault = zh.find((v) => v.localService) ?? zh[0]!
+          const pickDefault = defaultChineseVoice(zh)!
           await db.setSetting('tts_voice', pickDefault.name); setCurrent(pickDefault.name); await reload()
         }
       } catch (e) { setErr(String((e as Error).message ?? e)) }
     })()
   }, [reload])
-  const choose = async (name: string) => { await db.setSetting('tts_voice', name); setCurrent(name); await reload(); toast('Voix changée') }
+  const choose = async (name: string) => { await db.setSetting('tts_voice', name); setCurrent(name); await reload(); toast(t('voice.changed')) }
   return (
     <section className="section" aria-labelledby="voice">
-      <h2 id="voice" className="title-s on-variant">Voix (synthèse vocale)</h2>
+      <h2 id="voice" className="title-s on-variant">{t('voice.title')}</h2>
       {err && <p className="error-box body-m" role="alert">{err}</p>}
-      {voices && voices.length === 0 && <p className="note body-m"><Icon name="hearing" size={20} />Aucune voix chinoise : installez-la dans Réglages Android › Synthèse vocale.</p>}
-      <div className="list" role="radiogroup" aria-label="Voix chinoise">
+      {voices && voices.length === 0 && <p className="note body-m"><Icon name="hearing" size={20} />{t('voice.none')}</p>}
+      <div className="list" role="radiogroup" aria-label={t('voice.group')}>
         {voices?.map((v) => (
           <label key={v.name} className="item check-row two">
             <input type="radio" name="voice" checked={current === v.name} onChange={() => void choose(v.name)} />
-            <span className="grow"><span className="body-l ellipsis">Voix {voices.indexOf(v) + 1}{v.localService ? '' : ' (en ligne)'}</span><span className="body-m supporting">{v.name}</span></span>
+            <span className="grow"><span className="body-l ellipsis">{t('voice.item', { n: voices.indexOf(v) + 1 })}{v.localService ? '' : t('voice.online')}</span><span className="body-m supporting">{v.name}</span></span>
           </label>
         ))}
       </div>
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
         <span />
-        {current && <button className="btn tonal s" onClick={() => void speak('你好，我是学生。', current)}><Icon name="volume_up" />Tester</button>}
+        {current && <button className="btn tonal s" onClick={() => void speak('你好，我是学生。', current)}><Icon name="volume_up" />{t('voice.test')}</button>}
       </div>
     </section>
   )
@@ -184,35 +210,35 @@ function ReminderSection() {
   useEffect(() => {
     void getReminderSetting().then(async (r) => {
       setS(r)
-      if (r.enabled) { setPerm(await reminders.permissionState()); const p = await reminders.pending(); setInfo(p ? `Prochain rappel : ${p.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Aucun rappel planifié') }
+      if (r.enabled) { setPerm(await reminders.permissionState()); const p = await reminders.pending(); setInfo(p ? t('reminder.next', { date: formatDateTime(p) }) : t('reminder.none')) }
     })
   }, [])
   const apply = async (next: ReminderSetting) => {
     if (next.enabled && !s.enabled) {
       const p = await reminders.requestPermission()
       setPerm(p)
-      if (p !== 'granted') { await db.setSetting('reminder', { ...next, enabled: false }); setS({ ...next, enabled: false }); setInfo('Permission refusée : le rappel reste désactivé. L’application fonctionne normalement.'); return }
+      if (p !== 'granted') { await db.setSetting('reminder', { ...next, enabled: false }); setS({ ...next, enabled: false }); setInfo(t('reminder.denied')); return }
     }
     await db.setSetting('reminder', next); setS(next)
-    if (!next.enabled) { if (s.enabled) { await reminders.cancelReminder(); setInfo('Rappel désactivé') } return }
+    if (!next.enabled) { if (s.enabled) { await reminders.cancelReminder(); setInfo(t('reminder.off')) } return }
     const r = await refreshReminder()
-    setInfo(r.scheduledAt ? `Prochain rappel : ${r.scheduledAt.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })} (heure approximative)` : r.reason)
+    setInfo(r.scheduledAt ? t('reminder.nextApprox', { date: formatDateTime(r.scheduledAt) }) : r.reason)
   }
   return (
     <section className="section" aria-labelledby="reminder">
-      <h2 id="reminder" className="title-s on-variant">Rappel quotidien</h2>
+      <h2 id="reminder" className="title-s on-variant">{t('reminder.title')}</h2>
       <div className="list">
         <label className="item two">
           <Icon name="notifications" className="lead-icon" />
-          <span className="grow"><span className="body-l">Me rappeler quand des révisions sont dues</span><span className="body-m supporting">Une notification par jour au plus{s.enabled && perm !== 'granted' ? ' · notifications bloquées par Android' : ''}</span></span>
-          <input type="checkbox" role="switch" name="reminder" className="switch" aria-label="Me rappeler" checked={s.enabled} onChange={(e) => void apply({ ...s, enabled: e.target.checked })} />
+          <span className="grow"><span className="body-l">{t('reminder.toggle')}</span><span className="body-m supporting">{t('reminder.sub')}{s.enabled && perm !== 'granted' ? t('reminder.blocked') : ''}</span></span>
+          <input type="checkbox" role="switch" name="reminder" className="switch" aria-label={t('reminder.aria')} checked={s.enabled} onChange={(e) => void apply({ ...s, enabled: e.target.checked })} />
         </label>
         <label className="item static two">
           <Icon name="schedule" className="lead-icon" />
-          <span className="grow body-l">Heure</span>
-          <select className="body-l" name="reminder-hour" aria-label="Heure du rappel" value={s.hour} onChange={(e) => void apply({ ...s, hour: Number(e.target.value) })}
+          <span className="grow body-l">{t('reminder.hour')}</span>
+          <select className="body-l" name="reminder-hour" aria-label={t('reminder.hourAria')} value={s.hour} onChange={(e) => void apply({ ...s, hour: Number(e.target.value) })}
             style={{ border: 'none', background: 'var(--md-sys-color-surface-container-highest)', color: 'var(--md-sys-color-on-surface)', borderRadius: 8, padding: '8px 12px', minHeight: 40 }}>
-            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h} h</option>)}
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{t('reminder.hourOption', { h })}</option>)}
           </select>
         </label>
       </div>

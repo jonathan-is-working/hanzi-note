@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { seedIfEmpty } from '../app/seed'
 import { loadSnapshot, type Snapshot } from '../app/services'
 
 export type Route =
@@ -41,7 +42,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    void reload()
+    void seedIfEmpty().catch(() => undefined).then(reload)
     const onVis = () => { if (document.visibilityState === 'visible') void reload() }
     const onPop = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))
     document.addEventListener('visibilitychange', onVis)

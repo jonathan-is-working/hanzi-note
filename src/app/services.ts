@@ -12,6 +12,7 @@ import { hasMeaning } from '../domain/lexicon'
 import { toneKey } from '../domain/pinyin'
 import { nextReminder } from '../domain/reminder'
 import { buildQueue, localDateOf, type Counts, type Grade, type QueueItem, type Skill } from '../domain/reviewPolicy'
+import { t } from '../i18n'
 
 let schedulerPromise: ReturnType<typeof F.createScheduler> | null = null
 export const scheduler = () => (schedulerPromise ??= F.createScheduler())
@@ -79,7 +80,7 @@ export interface GradeRequest {
 export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
   const s = await scheduler()
   const state = await db.getSkillState(r.entry.id, r.skill)
-  if (!state) throw new Error('État SRS introuvable')
+  if (!state) throw new Error('SRS state not found')
   const now = clockNow()
   const card = state.scheduler_card_json ? F.deserializeCard(state.scheduler_card_json) : F.newCard(s, now)
   const next = F.reviewCard(s, card, r.grade, now)
@@ -100,13 +101,13 @@ export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
 /** Recomputes the single reminder (FR-NOTIF-02). Does NOTHING until the reminder is enabled. */
 export async function refreshReminder(): Promise<{ scheduledAt: Date | null; reason: string }> {
   const setting = await getReminderSetting()
-  if (!setting.enabled) return { scheduledAt: null, reason: 'rappel désactivé' }
-  if ((await reminders.permissionState()) !== 'granted') return { scheduledAt: null, reason: 'permission refusée' }
+  if (!setting.enabled) return { scheduledAt: null, reason: t('reminder.reasonDisabled') }
+  if ((await reminders.permissionState()) !== 'granted') return { scheduledAt: null, reason: t('reminder.reasonPermission') }
   const snap = await loadSnapshot()
   const reviewed = await db.reviewedOn(snap.today)
   const dueTimes = snap.states.filter((s) => s.availability === 'active' && s.due_at_utc && !reviewed.has(s.entry_revision_id)).map((s) => new Date(s.due_at_utc!))
   const at = nextReminder({ now: clockNow(), hour: setting.hour, dueTimes, todayQueueEmpty: snap.queue.length === 0 })
-  if (!at) { await reminders.cancelReminder(); return { scheduledAt: null, reason: 'aucune échéance connue' } }
-  await reminders.scheduleReminder(at, 'Des révisions vous attendent.')
-  return { scheduledAt: at, reason: 'planifié (inexact)' }
+  if (!at) { await reminders.cancelReminder(); return { scheduledAt: null, reason: t('reminder.reasonNothing') } }
+  await reminders.scheduleReminder(at, t('reminder.body'))
+  return { scheduledAt: at, reason: t('reminder.reasonScheduled') }
 }

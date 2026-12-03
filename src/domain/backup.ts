@@ -68,21 +68,21 @@ function isObj(v: unknown): v is Record<string, unknown> {
 export function validateBackup(text: string, supportedSchema: number): ValidationResult {
   const errors: string[] = []
   let data: unknown
-  try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [`JSON illisible : ${(e as Error).message}`] } }
-  if (!isObj(data)) return { ok: false, errors: ['Racine non objet'] }
-  if (data.format !== BACKUP_FORMAT) errors.push('format inconnu')
-  if (data.format_version !== 2 && data.format_version !== BACKUP_FORMAT_VERSION) errors.push(`format_version non supportée : ${String(data.format_version)}`)
-  if (typeof data.schema_version !== 'number' || data.schema_version < 2 || data.schema_version > supportedSchema) errors.push(`schema_version ${String(data.schema_version)} non prise en charge (2 à ${supportedSchema})`)
-  if (typeof data.exported_at_utc !== 'string' || !ISO.test(data.exported_at_utc)) errors.push('exported_at_utc invalide')
+  try { data = JSON.parse(text) } catch (e) { return { ok: false, errors: [`Unreadable JSON: ${(e as Error).message}`] } }
+  if (!isObj(data)) return { ok: false, errors: ['Root is not an object'] }
+  if (data.format !== BACKUP_FORMAT) errors.push('unknown format')
+  if (data.format_version !== 2 && data.format_version !== BACKUP_FORMAT_VERSION) errors.push(`format_version not supported: ${String(data.format_version)}`)
+  if (typeof data.schema_version !== 'number' || data.schema_version < 2 || data.schema_version > supportedSchema) errors.push(`schema_version ${String(data.schema_version)} not supported (2 to ${supportedSchema})`)
+  if (typeof data.exported_at_utc !== 'string' || !ISO.test(data.exported_at_utc)) errors.push('exported_at_utc invalid')
   for (const k of ARRAYS) {
-    if (!Array.isArray(data[k])) errors.push(`${k} absent`)
+    if (!Array.isArray(data[k])) errors.push(`${k} missing`)
   }
   if (errors.length) return { ok: false, errors }
 
   const configIds = new Set<string>()
   ;(data.scheduler_configs as unknown[]).forEach((c, i) => {
-    if (!isObj(c) || typeof c.id !== 'string' || typeof c.config_json !== 'string' || typeof c.library_version !== 'string' || typeof c.model !== 'string') return errors.push(`scheduler_configs[${i}] invalide`)
-    try { JSON.parse(c.config_json) } catch { errors.push(`scheduler_configs[${i}].config_json illisible`) }
+    if (!isObj(c) || typeof c.id !== 'string' || typeof c.config_json !== 'string' || typeof c.library_version !== 'string' || typeof c.model !== 'string') return errors.push(`scheduler_configs[${i}] invalid`)
+    try { JSON.parse(c.config_json) } catch { errors.push(`scheduler_configs[${i}].config_json unreadable`) }
     configIds.add(c.id)
   })
   const revs = data.entry_revisions as unknown[]
@@ -90,63 +90,63 @@ export function validateBackup(text: string, supportedSchema: number): Validatio
   const events = data.review_events as unknown[]
   const revIds = new Set<string>()
   revs.forEach((r, i) => {
-    if (!isObj(r)) return errors.push(`entry_revisions[${i}] non objet`)
-    if (typeof r.id !== 'string' || !UUID.test(r.id)) errors.push(`entry_revisions[${i}].id invalide`)
-    else if (revIds.has(r.id)) errors.push(`entry_revisions[${i}].id dupliqué`)
+    if (!isObj(r)) return errors.push(`entry_revisions[${i}] is not an object`)
+    if (typeof r.id !== 'string' || !UUID.test(r.id)) errors.push(`entry_revisions[${i}].id invalid`)
+    else if (revIds.has(r.id)) errors.push(`entry_revisions[${i}].id duplicated`)
     else revIds.add(r.id)
-    if (typeof r.entry_id !== 'string' || !UUID.test(r.entry_id)) errors.push(`entry_revisions[${i}].entry_id invalide`)
-    if (typeof r.simplified !== 'string' || r.simplified.trim() === '') errors.push(`entry_revisions[${i}].simplified vide`)
-    if (typeof r.pinyin_canonical !== 'string') errors.push(`entry_revisions[${i}].pinyin_canonical invalide`)
-    if (typeof r.source_json !== 'string') errors.push(`entry_revisions[${i}].source_json invalide`)
-    if (typeof r.created_at_utc !== 'string' || !ISO.test(r.created_at_utc)) errors.push(`entry_revisions[${i}].created_at_utc invalide`)
+    if (typeof r.entry_id !== 'string' || !UUID.test(r.entry_id)) errors.push(`entry_revisions[${i}].entry_id invalid`)
+    if (typeof r.simplified !== 'string' || r.simplified.trim() === '') errors.push(`entry_revisions[${i}].simplified empty`)
+    if (typeof r.pinyin_canonical !== 'string') errors.push(`entry_revisions[${i}].pinyin_canonical invalid`)
+    if (typeof r.source_json !== 'string') errors.push(`entry_revisions[${i}].source_json invalid`)
+    if (typeof r.created_at_utc !== 'string' || !ISO.test(r.created_at_utc)) errors.push(`entry_revisions[${i}].created_at_utc invalid`)
   })
   const stateKeys = new Set<string>()
   states.forEach((s, i) => {
-    if (!isObj(s)) return errors.push(`skill_states[${i}] non objet`)
-    if (typeof s.entry_revision_id !== 'string' || !revIds.has(s.entry_revision_id)) errors.push(`skill_states[${i}] référence inconnue`)
-    if (!SKILLS.includes(s.skill as never)) errors.push(`skill_states[${i}].skill invalide`)
-    if (!AVAILABILITY.includes(s.availability as never)) errors.push(`skill_states[${i}].availability invalide`)
+    if (!isObj(s)) return errors.push(`skill_states[${i}] is not an object`)
+    if (typeof s.entry_revision_id !== 'string' || !revIds.has(s.entry_revision_id)) errors.push(`skill_states[${i}] unknown reference`)
+    if (!SKILLS.includes(s.skill as never)) errors.push(`skill_states[${i}].skill invalid`)
+    if (!AVAILABILITY.includes(s.availability as never)) errors.push(`skill_states[${i}].availability invalid`)
     const key = `${String(s.entry_revision_id)}|${String(s.skill)}`
-    if (stateKeys.has(key)) errors.push(`skill_states[${i}] dupliqué`)
+    if (stateKeys.has(key)) errors.push(`skill_states[${i}] duplicated`)
     stateKeys.add(key)
-    if (s.scheduler_card_json !== null && typeof s.scheduler_card_json !== 'string') errors.push(`skill_states[${i}].scheduler_card_json invalide`)
-    if (typeof s.scheduler_library_version !== 'string' || typeof s.scheduler_model !== 'string' || typeof s.scheduler_config_id !== 'string') errors.push(`skill_states[${i}] version scheduler absente`)
-    else if (!configIds.has(s.scheduler_config_id)) errors.push(`skill_states[${i}] config scheduler inconnue : ${s.scheduler_config_id}`)
-    if (typeof s.scheduler_card_json === 'string') { try { JSON.parse(s.scheduler_card_json) } catch { errors.push(`skill_states[${i}].scheduler_card_json illisible`) } }
+    if (s.scheduler_card_json !== null && typeof s.scheduler_card_json !== 'string') errors.push(`skill_states[${i}].scheduler_card_json invalid`)
+    if (typeof s.scheduler_library_version !== 'string' || typeof s.scheduler_model !== 'string' || typeof s.scheduler_config_id !== 'string') errors.push(`skill_states[${i}] missing scheduler version`)
+    else if (!configIds.has(s.scheduler_config_id)) errors.push(`skill_states[${i}] unknown scheduler config: ${s.scheduler_config_id}`)
+    if (typeof s.scheduler_card_json === 'string') { try { JSON.parse(s.scheduler_card_json) } catch { errors.push(`skill_states[${i}].scheduler_card_json unreadable`) } }
   })
   const eventIds = new Set<string>()
   events.forEach((e, i) => {
-    if (!isObj(e)) return errors.push(`review_events[${i}] non objet`)
-    if (typeof e.id !== 'string' || !UUID.test(e.id)) errors.push(`review_events[${i}].id invalide`)
-    else if (eventIds.has(e.id)) errors.push(`review_events[${i}].id dupliqué`)
+    if (!isObj(e)) return errors.push(`review_events[${i}] is not an object`)
+    if (typeof e.id !== 'string' || !UUID.test(e.id)) errors.push(`review_events[${i}].id invalid`)
+    else if (eventIds.has(e.id)) errors.push(`review_events[${i}].id duplicated`)
     else eventIds.add(e.id)
-    if (typeof e.entry_revision_id !== 'string' || !revIds.has(e.entry_revision_id)) errors.push(`review_events[${i}] référence inconnue`)
-    if (!SKILLS.includes(e.skill as never)) errors.push(`review_events[${i}].skill invalide`)
-    if (!RATINGS.includes(e.rating as never)) errors.push(`review_events[${i}].rating invalide`)
-    if (typeof e.reviewed_at_utc !== 'string' || !ISO.test(e.reviewed_at_utc)) errors.push(`review_events[${i}].reviewed_at_utc invalide`)
-    if (typeof e.local_date !== 'string' || !LOCAL_DATE.test(e.local_date)) errors.push(`review_events[${i}].local_date invalide`)
-    if (typeof e.tz_offset_minutes !== 'number') errors.push(`review_events[${i}].tz_offset_minutes invalide`)
+    if (typeof e.entry_revision_id !== 'string' || !revIds.has(e.entry_revision_id)) errors.push(`review_events[${i}] unknown reference`)
+    if (!SKILLS.includes(e.skill as never)) errors.push(`review_events[${i}].skill invalid`)
+    if (!RATINGS.includes(e.rating as never)) errors.push(`review_events[${i}].rating invalid`)
+    if (typeof e.reviewed_at_utc !== 'string' || !ISO.test(e.reviewed_at_utc)) errors.push(`review_events[${i}].reviewed_at_utc invalid`)
+    if (typeof e.local_date !== 'string' || !LOCAL_DATE.test(e.local_date)) errors.push(`review_events[${i}].local_date invalid`)
+    if (typeof e.tz_offset_minutes !== 'number') errors.push(`review_events[${i}].tz_offset_minutes invalid`)
   })
   ;(data.audio_qualifications as unknown[]).forEach((a, i) => {
-    if (!isObj(a) || typeof a.entry_revision_id !== 'string' || !revIds.has(a.entry_revision_id)) return errors.push(`audio_qualifications[${i}] référence inconnue`)
-    if (a.status !== 'verified' && a.status !== 'unavailable') errors.push(`audio_qualifications[${i}].status invalide`)
-    for (const f of ['voice_engine', 'voice_id', 'android_locale', 'verified_at_utc'] as const) if (typeof a[f] !== 'string') errors.push(`audio_qualifications[${i}].${f} invalide`)
+    if (!isObj(a) || typeof a.entry_revision_id !== 'string' || !revIds.has(a.entry_revision_id)) return errors.push(`audio_qualifications[${i}] unknown reference`)
+    if (a.status !== 'verified' && a.status !== 'unavailable') errors.push(`audio_qualifications[${i}].status invalid`)
+    for (const f of ['voice_engine', 'voice_id', 'android_locale', 'verified_at_utc'] as const) if (typeof a[f] !== 'string') errors.push(`audio_qualifications[${i}].${f} invalid`)
   })
   const practiceIds = new Set<string>()
   ;(data.practice_events as unknown[]).forEach((p, i) => {
-    if (!isObj(p) || typeof p.id !== 'string' || !UUID.test(p.id) || practiceIds.has(p.id)) return errors.push(`practice_events[${i}] id invalide/dupliqué`)
+    if (!isObj(p) || typeof p.id !== 'string' || !UUID.test(p.id) || practiceIds.has(p.id)) return errors.push(`practice_events[${i}] invalid or duplicate id`)
     practiceIds.add(p.id)
-    if (typeof p.entry_revision_id !== 'string' || !revIds.has(p.entry_revision_id)) errors.push(`practice_events[${i}] référence inconnue`)
+    if (typeof p.entry_revision_id !== 'string' || !revIds.has(p.entry_revision_id)) errors.push(`practice_events[${i}] unknown reference`)
   })
   if (data.training_events !== undefined) {
-    if (!Array.isArray(data.training_events)) errors.push('training_events invalide')
+    if (!Array.isArray(data.training_events)) errors.push('training_events invalid')
     else (data.training_events as unknown[]).forEach((t, i) => {
-      if (!isObj(t) || typeof t.id !== 'string' || typeof t.entry_revision_id !== 'string' || !revIds.has(t.entry_revision_id)) errors.push(`training_events[${i}] invalide`)
+      if (!isObj(t) || typeof t.id !== 'string' || typeof t.entry_revision_id !== 'string' || !revIds.has(t.entry_revision_id)) errors.push(`training_events[${i}] invalid`)
     })
   }
   const keys = new Set<string>()
   ;(data.settings as unknown[]).forEach((s, i) => {
-    if (!isObj(s) || typeof s.key !== 'string' || typeof s.value_json !== 'string' || keys.has(s.key)) return errors.push(`settings[${i}] invalide`)
+    if (!isObj(s) || typeof s.key !== 'string' || typeof s.value_json !== 'string' || keys.has(s.key)) return errors.push(`settings[${i}] invalid`)
     keys.add(s.key)
   })
   return errors.length ? { ok: false, errors } : { ok: true, backup: data as unknown as Backup }

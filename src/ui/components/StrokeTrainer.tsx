@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
 import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/strokes'
+import { t } from '../../i18n'
 import { Icon } from '../m3/Icon'
 
 /**
@@ -30,7 +31,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     if (!el || !ready || !ch) return
     el.innerHTML = ''
     setStatus('')
-    if (!hasStrokeData(ch)) { setStatus('Tracé indisponible pour ce caractère.'); return }
+    if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
     const size = Math.min(280, window.innerWidth - 80)
     const w = HanziWriter.create(el, ch, {
       width: size, height: size, padding: 12, charDataLoader: loadCharData,
@@ -43,7 +44,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     else void w.quiz({
       leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
       showHintAfterMisses: mode === 'guided' ? 2 : false,
-      onComplete: (d) => { setStatus(d.totalMistakes ? `Terminé · ${d.totalMistakes} erreur(s)` : 'Terminé sans erreur'); onDone.current?.(ch, d.totalMistakes) },
+      onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes) },
     })
     return () => { el.innerHTML = '' }
   }, [ch, mode, ready, run])
@@ -53,19 +54,19 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
   return (
     <div className="trainer">
       {chars.length > 1 && (
-        <div className="cbg" role="group" aria-label="Caractère">
+        <div className="cbg" role="group" aria-label={t('strokes.character')}>
           {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => { setCh(c); setRun((r) => r + 1) }}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
         </div>
       )}
-      <div className="cbg" role="group" aria-label="Mode">
-        <button aria-pressed={mode === 'animate'} onClick={() => pick('animate')}><Icon name="play_arrow" size={18} />Animation</button>
-        <button aria-pressed={mode === 'guided'} onClick={() => pick('guided')}>Guidé</button>
-        <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>Libre</button>
+      <div className="cbg" role="group" aria-label={t('strokes.mode')}>
+        <button aria-pressed={mode === 'animate'} onClick={() => pick('animate')}><Icon name="play_arrow" size={18} />{t('strokes.animation')}</button>
+        <button aria-pressed={mode === 'guided'} onClick={() => pick('guided')}>{t('strokes.guided')}</button>
+        <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>{t('strokes.free')}</button>
       </div>
       <div ref={host} className="writer" />
       <div className="row-wrap" style={{ justifyContent: 'center', minHeight: 40 }}>
         {status && <span className="body-m on-variant" role="status">{status}</span>}
-        <button className="btn text s" onClick={() => setRun((r) => r + 1)}><Icon name="replay" />Recommencer</button>
+        <button className="btn text s" onClick={() => setRun((r) => r + 1)}><Icon name="replay" />{t('strokes.restart')}</button>
       </div>
     </div>
   )

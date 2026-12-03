@@ -1,4 +1,4 @@
-/** Port Backup : plugin natif local DocumentPicker (Storage Access Framework). */
+/** Backup port: local native DocumentPicker plugin (Storage Access Framework). */
 import { registerPlugin } from '@capacitor/core'
 
 interface DocumentPickerPlugin {
@@ -18,3 +18,6 @@ export async function saveTextAs(filename: string, mimeType: string, content: st
   const { bytes } = await DocumentPicker.writeDocument({ uri, content })
   return { uri, bytes }
 }
+
+/** True when the user dismissed the system picker. */
+export const isCancelled = (e: unknown): boolean => (e as { code?: string } | null)?.code === 'CANCELLED' || /cancel/i.test(String(e))

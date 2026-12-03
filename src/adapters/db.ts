@@ -10,6 +10,7 @@
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Backup, EntryRevisionRow, ReviewEventRow, SkillStateRow } from '../domain/backup'
 import type { AudioQualificationRow } from '../domain/audio'
+import { t } from '../i18n'
 import * as F from '../domain/fsrs'
 
 export const DB_NAME = 'hanzinote'
@@ -207,7 +208,7 @@ export const updateNotes = exclusive(async (revId: string, notes: string | null)
 export const reviseEntry = exclusive(async (oldRevId: string, next: NewEntry): Promise<EntryRevisionRow> => {
   const db = await openDb()
   const old = (await db.query('SELECT entry_id FROM entry_revision WHERE id = ? AND archived_at_utc IS NULL', [oldRevId])).values?.[0] as { entry_id: string } | undefined
-  if (!old) throw new Error('Entrée introuvable ou déjà archivée')
+  if (!old) throw new Error(t('entry.missing'))
   const built = entryTasks(next, old.entry_id)
   await db.executeTransaction([{ statement: 'UPDATE entry_revision SET archived_at_utc = ? WHERE id = ?', values: [new Date().toISOString(), oldRevId] }, ...built.tasks])
   return built.rev

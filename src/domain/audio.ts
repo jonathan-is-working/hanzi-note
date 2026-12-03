@@ -24,9 +24,3 @@ export function audioStatus(rows: AudioQualificationRow[], revId: string, curren
   return mine.some((r) => r.status === 'verified') ? 'stale' : 'unverified'
 }
 
-export const AUDIO_LABELS: Record<AudioStatus, string> = {
-  unverified: 'prononciation non vérifiée',
-  verified: 'prononciation vérifiée (cette voix)',
-  unavailable: 'prononciation jugée incorrecte',
-  stale: 'à revérifier : la voix a changé',
-}

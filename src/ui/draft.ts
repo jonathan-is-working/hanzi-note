@@ -1,6 +1,7 @@
 import type { NewEntry } from '../adapters/db'
 import { sourceFor, type Proposal } from '../domain/lexicon'
 import { normalizeUserPinyin } from '../domain/pinyin'
+import { t } from '../i18n'
 import type { EntryDraft } from './components/EntryFields'
 
 export const draftFromProposal = (word: string, p: Proposal | null, keepNotes = ''): EntryDraft => ({
@@ -23,7 +24,7 @@ export function toNewEntry(d: EntryDraft, proposal: Proposal | null, theme: stri
 
 export function draftProblems(d: EntryDraft): string[] {
   const p: string[] = []
-  if (!/\p{Script=Han}/u.test(d.simplified)) p.push('Saisissez le mot en caractères chinois.')
-  if (!d.pinyin.trim()) p.push('Ajoutez le pinyin.')
+  if (!/\p{Script=Han}/u.test(d.simplified)) p.push(t('draft.needHanzi'))
+  if (!d.pinyin.trim()) p.push(t('draft.needPinyin'))
   return p
 }
