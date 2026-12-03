@@ -5,12 +5,13 @@
 **A personal Mandarin review notebook for Android: reading, listening and writing from memory.**
 _Offline, no account, no server. Each skill has its own spaced-repetition schedule (FSRS-7)._
 
+[![CI](https://img.shields.io/github/actions/workflow/status/jonathan-is-working/hanzi-note/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/jonathan-is-working/hanzi-note/actions/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-7%2B%20·%20target%2016-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#-quick-start)
 [![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?style=for-the-badge&logo=capacitor&logoColor=white)](https://capacitorjs.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-success?style=for-the-badge&logo=githubactions&logoColor=white)](#-continuous-integration)
-[![License](https://img.shields.io/badge/License-MIT%20%7C%20Apache--2.0-blue?style=for-the-badge)](#-license)
+[![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue?style=for-the-badge)](#-license)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=for-the-badge)](CONTRIBUTING.md)
 
 <p align="center">
   <a href="#-features">Features</a> •
@@ -20,6 +21,7 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
   <a href="#-importing-words">JSON Import</a> •
   <a href="#%EF%B8%8F-commands">Commands</a> •
   <a href="#-continuous-integration">CI</a> •
+  <a href="#-contributing">Contributing</a> •
   <a href="#-license">License</a>
 </p>
 
@@ -39,14 +41,13 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 - **Unlimited retry** after *Again*, without skewing the schedule.
 - **Free training**: unlimited and off-schedule, with a chosen mode (8 character / pinyin / meaning / audio combinations) or random, filterable by theme.
 - **Stroke order**: animation, guided tracing or free tracing ([Hanzi Writer](https://hanziwriter.org/), 9,574 characters).
-- **Bundled dictionaries**: CFDICT (French) and CC-CEDICT (English), searchable by character, pinyin or translation.
+- **Bundled dictionaries**: CC-CEDICT (English) and CFDICT (French), searchable by character, pinyin or translation.
 - **Word list import** (plain text or themed JSON): one field is enough, the dictionary fills in the rest.
 - **Dashboard**: notebook progress, last 7 days, per-skill coverage, 12-week activity heatmap.
 - **Backup / restore** to a single JSON file, validated before any change.
 - **Optional daily reminder** (inexact notification, no exact-alarm permission).
+- **English and French interface**: follows the phone language, or set it in **Settings → Language**; meanings are shown in the interface language.
 - **Material 3 Expressive / Material You**: wallpaper-based colors, light and dark themes.
-
-> The app interface is in French.
 
 ---
 
@@ -72,7 +73,7 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 ├── data/sources/               # CFDICT / CC-CEDICT snapshots + SHA256SUMS
 ├── public/                     # data generated at build time (dictionaries, strokes)
 ├── scripts/
-│   ├── build-data.mjs          # prebuild: dictionary shards, reverse indexes, strokes, licenses
+│   ├── build-data.mjs          # prebuild: dictionary shards, reverse indexes (pinyin, EN, FR), strokes, licenses
 │   ├── android-debug.sh        # debug APK → adb
 │   ├── android-release.sh      # signed APK → release/
 │   ├── publish-release.sh      # GitHub release (Obtainium)
@@ -82,6 +83,7 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
     ├── domain/                 # pure, tested logic: FSRS, review queue, lexicon, pinyin, backup…
     ├── adapters/               # SQLite (migrations), dictionary, strokes, TTS, notifications, documents
     ├── app/                    # services (snapshot, transactional grading, reminder), clock
+    ├── i18n/                   # English / French catalogs, plural rules, meaning language
     └── ui/                     # React screens, M3 components, theme
 ```
 
@@ -98,8 +100,11 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 ### 2. Install and verify
 
 ```sh
+git clone https://github.com/jonathan-is-working/hanzi-note.git
+cd hanzi-note
 npm ci          # exact dependencies from the lockfile
-npm test        # domain unit tests (Vitest)
+npm run lint    # static analysis (oxlint)
+npm test        # unit tests (Vitest)
 npm run build   # data + type check + web bundle
 ```
 
@@ -132,31 +137,31 @@ git push                       # 3. push the version commit
 scripts/publish-release.sh     # 4. tag v<version> + GitHub release with the APK and its SHA-256
 ```
 
-In Obtainium: *Add app* → repository URL. Since the repository is private, add a read-only GitHub token (*fine-grained*, *Contents: read*).
+In Obtainium: *Add app* → repository URL (`https://github.com/jonathan-is-working/hanzi-note`).
 
-> Export your notebook before every update (**Paramètres → Sauvegarde**).
+> Export your notebook before every update (**Settings → Backup**).
 
 ---
 
 ## 📥 Importing Words
 
-From **Carnet → Importer une liste**, paste a plain-text list (one word per line) or a themed JSON document:
+From **Notebook → Import a list**, paste a plain-text list (one word per line) or a themed JSON document:
 
 ```json
 {
   "format": "hanzinote-words",
   "version": 1,
-  "theme": "Leçon 3 · La famille",
+  "theme": "Lesson 3 · Family",
   "words": [
-    { "hanzi": "爸爸", "pinyin": "bàba", "translation": "papa" },
+    { "hanzi": "爸爸", "pinyin": "bàba", "translation": "dad" },
     { "hanzi": "妈妈" },
     { "pinyin": "gēge" },
-    { "translation": "sœur cadette" }
+    { "translation": "younger sister" }
   ]
 }
 ```
 
-Each word needs at least one of `hanzi`, `pinyin` (tone marks or numbers) or `translation`; the dictionary completes the rest. A bare JSON array is also accepted, where a string stands for the characters.
+Each word needs at least one of `hanzi`, `pinyin` (tone marks or numbers) or `translation` (English or French); the dictionary completes the rest. A bare JSON array is also accepted, where a string stands for the characters.
 
 ---
 
@@ -189,16 +194,22 @@ The **signed** APK is never built in CI: the key never leaves the development ma
 
 ## 🧪 Validation
 
-- 105 unit tests covering the domain (FSRS, review policy, lexicon, pinyin, backup, import, training).
+- 127 unit tests covering the domain (FSRS, review policy, lexicon, pinyin, backup, import, training), translation lookup, theme color schemes, and i18n catalogs.
 - 18 acceptance tests run inside the real app on an Android 17 (API 37) **emulator**, injecting real touch events.
+
+---
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
 ---
 
 ## 📜 License
 
-The code is dual-licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option.
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 
-Third-party data keeps its original license, with attributions shown in the app (**Paramètres → Sources et licences**):
+Third-party data keeps its original license, with attributions shown in the app (**Settings → Sources and licenses**):
 
 | Data | License |
 | :--- | :--- |
