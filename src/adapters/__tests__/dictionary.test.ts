@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { proposalScore, translationRank } from '../dictionary'
+import { proposalScore, translationRank } from '../dictionaryRanking'
 
 describe('translationRank', () => {
   it('prefers the word whose primary sense is the searched translation', () => {
