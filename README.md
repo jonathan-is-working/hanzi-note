@@ -14,6 +14,7 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=for-the-badge)](CONTRIBUTING.md)
 
 <p align="center">
+  <a href="#-preview">Preview</a> •
   <a href="#-features">Features</a> •
   <a href="#-principles">Principles</a> •
   <a href="#-quick-start">Quick Start</a> •
@@ -24,6 +25,22 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
   <a href="#-contributing">Contributing</a> •
   <a href="#-license">License</a>
 </p>
+
+</div>
+
+---
+
+## 🖼️ Preview
+
+<div align="center">
+
+| Today (Light) | Notebook (Light) | Stroke Order (Light) |
+| :---: | :---: | :---: |
+| <img src="assets/screenshots/today-light.png" alt="Today screen in light theme" width="240" /> | <img src="assets/screenshots/notebook-light.png" alt="Notebook screen with theme filters" width="240" /> | <img src="assets/screenshots/strokes-light.png" alt="Stroke order animation with Hanzi Writer" width="240" /> |
+
+| Dashboard & Heatmap (Dark) | Word Entry (Dark) | Writing from Memory (Dark) |
+| :---: | :---: | :---: |
+| <img src="assets/screenshots/dashboard-dark.png" alt="Dashboard and 12-week heatmap in dark theme" width="240" /> | <img src="assets/screenshots/entry-dark.png" alt="Word entry with per-skill FSRS states" width="240" /> | <img src="assets/screenshots/review-writing-dark.png" alt="Writing from memory canvas in dark theme" width="240" /> |
 
 </div>
 
@@ -65,6 +82,7 @@ _Offline, no account, no server. Each skill has its own spaced-repetition schedu
 ```text
 .
 ├── .github/workflows/ci.yml    # lint, tests, web build, debug APK
+├── assets/screenshots/         # README app previews (light & dark)
 ├── android/                    # Capacitor project + local Java plugins
 │   └── app/src/main/java/com/jonathan/hanzinote/
 │       ├── DocumentPickerPlugin.java   # export / import through the Android picker (SAF)
