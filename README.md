@@ -45,18 +45,11 @@ _No account, no server, no telemetry. Independent FSRS-7 scheduling for every sk
 
 ## ✨ Features
 
-| Skill | Exercise | Grading |
-| :--- | :--- | :--- |
-| **Reading** | character → meaning + pinyin | Again · Hard · Good · Easy |
-| **Listening** | offline TTS audio → word + meaning | Again · Hard · Good · Easy |
-| **Writing** | pinyin + meaning → free-hand drawing & comparison | self-assessment |
-
-- **FSRS-7 spaced repetition** ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)): one schedule per word and skill, with unlimited retries after *Again* without skewing intervals.
-- **Free practice & stroke order**: unlimited off-schedule training (8 modes, filterable by theme) plus animated, guided, and free stroke tracing ([Hanzi Writer](https://hanziwriter.org/), 9,574 characters).
-- **Bundled dictionaries & import**: offline CC-CEDICT (EN) and CFDICT (FR) lookup with plain-text or themed JSON list import.
-- **Progress dashboard**: mastery breakdown, 7-day activity chart, per-skill coverage, and 12-week heatmap.
-- **Private & offline-first**: local SQLite storage, no network calls, single-file JSON backup/restore, and optional daily reminders.
-- **Material 3 Expressive · EN & FR**: Material You and Cinnabar themes in light/dark mode; follows system language or switches in **Settings**.
+- **Three review skills** — Reading, offline TTS listening, and free-hand writing with self-assessment.
+- **FSRS-7 scheduling** — Independent per-word, per-skill spaced repetition powered by [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs).
+- **Stroke order & free practice** — Guided and free stroke tracing ([Hanzi Writer](https://hanziwriter.org/)) plus off-schedule drills by theme.
+- **Offline dictionaries & stats** — Bundled EN/FR dictionaries, list import, mastery breakdown, and a 12-week heatmap.
+- **Private & offline-first** — Local SQLite storage, JSON backup/restore, and Material 3 light/dark themes in EN & FR.
 
 ---
 
