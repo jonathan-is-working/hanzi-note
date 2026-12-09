@@ -45,11 +45,11 @@ _No account, no server, no telemetry. Independent FSRS-7 scheduling for every sk
 
 ## ✨ Features
 
-- **Three review skills** — Reading, offline TTS listening, and free-hand writing with self-assessment.
-- **FSRS-7 scheduling** — Independent per-word, per-skill spaced repetition powered by [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs).
-- **Stroke order & free practice** — Guided and free stroke tracing ([Hanzi Writer](https://hanziwriter.org/)) plus off-schedule drills by theme.
-- **Offline dictionaries & stats** — Bundled EN/FR dictionaries, list import, mastery breakdown, and a 12-week heatmap.
-- **Private & offline-first** — Local SQLite storage, JSON backup/restore, and Material 3 light/dark themes in EN & FR.
+- **Read, listen & write** - Review Mandarin words by reading, offline audio listening, and drawing from memory.
+- **Smart spaced repetition** - Schedules each word and skill independently so you review right before forgetting.
+- **Stroke order practice** - Follow guided stroke animations or run free practice drills by topic.
+- **Built-in dictionaries & stats** - Auto-fills English and French meanings, imports word lists, and tracks progress on a 12-week heatmap.
+- **Fully offline** - Stores everything on your phone with JSON backup/restore and light/dark themes.
 
 ---
 
@@ -86,7 +86,7 @@ From **Notebook → Import a list**, paste a plain-text list (one word per line)
 }
 ```
 
-Any single field (`hanzi`, `pinyin`, or English/French `translation`) is enough—the bundled dictionaries fill in the rest. A bare JSON array of strings or objects is also accepted.
+Any single field (`hanzi`, `pinyin`, or English/French `translation`) is enough - the bundled dictionaries fill in the rest. A bare JSON array of strings or objects is also accepted.
 
 ---
 
@@ -127,5 +127,5 @@ Third-party data keeps its original license (attributions are also shown in **Se
 | [Material Symbols](https://github.com/google/material-design-icons) | Apache 2.0 |
 
 <div align="center">
-  <sub>Built to learn Mandarin, one character at a time. 加油！</sub>
+  <sub>Offline Mandarin notebook for Android - English and French.</sub>
 </div>
