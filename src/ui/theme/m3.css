@@ -201,7 +201,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 /* ------------------------------------------------------------ chips (32 dp, coins 8 dp) */
 .chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: var(--md-sys-shape-sm);
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: var(--md-sys-shape-sm); flex-shrink: 0;
   border: 1px solid var(--md-sys-color-outline-variant); background: transparent; color: var(--md-sys-color-on-surface-variant);
   font: 500 14px/20px var(--md-ref-typeface-plain); letter-spacing: 0.1px; white-space: nowrap; cursor: pointer; position: relative; isolation: isolate; overflow: hidden;
   transition: background-color var(--md-sys-motion-effects-default);
@@ -299,6 +299,19 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .search input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: var(--md-sys-color-on-surface); font: 400 16px/24px var(--md-ref-typeface-plain); letter-spacing: 0.5px; height: 100%; }
 .search input::placeholder { color: var(--md-sys-color-on-surface-variant); }
 .search:focus-within { outline: 2px solid var(--md-sys-color-primary); }
+.select-pill {
+  position: relative; display: flex; align-items: center; min-height: 48px; border-radius: var(--md-sys-shape-lg);
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface);
+}
+.select-pill:focus-within { outline: 2px solid var(--md-sys-color-primary); }
+.select-pill .select-lead { position: absolute; left: 14px; color: var(--md-sys-color-on-surface-variant); pointer-events: none; }
+.select-pill .select-trail { position: absolute; right: 12px; color: var(--md-sys-color-on-surface-variant); pointer-events: none; }
+.select-pill select {
+  appearance: none; -webkit-appearance: none; width: 100%; min-height: 48px; border: none; background: transparent; outline: none;
+  padding: 10px 40px 10px 44px; font: 500 15px/22px var(--md-ref-typeface-plain); color: var(--md-sys-color-on-surface);
+  cursor: pointer; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+}
+.select-pill select option { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field > span { color: var(--md-sys-color-on-surface-variant); padding: 0 16px; }
 .field input, .field textarea, .field select {

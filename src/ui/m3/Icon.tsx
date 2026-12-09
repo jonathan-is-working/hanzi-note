@@ -52,6 +52,8 @@ import i_skipnext from '@material-symbols/svg-400/rounded/skip_next.svg?raw'
 import i_replay from '@material-symbols/svg-400/rounded/replay.svg?raw'
 import i_erasersize1 from '@material-symbols/svg-400/rounded/eraser_size_1.svg?raw'
 import i_inkeraser from '@material-symbols/svg-400/rounded/ink_eraser.svg?raw'
+import i_arrowdropdown from '@material-symbols/svg-400/rounded/arrow_drop_down.svg?raw'
+import i_filterlist from '@material-symbols/svg-400/rounded/filter_list.svg?raw'
 
 const SVGS = {
   'home': i_home,
@@ -106,6 +108,8 @@ const SVGS = {
   'replay': i_replay,
   'eraser_size_1': i_erasersize1,
   'ink_eraser': i_inkeraser,
+  'arrow_drop_down': i_arrowdropdown,
+  'filter_list': i_filterlist,
 } as const
 export type IconName = keyof typeof SVGS
 

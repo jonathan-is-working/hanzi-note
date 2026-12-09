@@ -76,6 +76,8 @@ export const fr: Messages = {
   'strokes.restart': 'Recommencer',
   'canvas.label_one': 'Zone d’écriture, {n} case',
   'canvas.label_other': 'Zone d’écriture, {n} cases',
+  'canvas.stylusOnly': 'Stylet seul',
+  'canvas.stylusHint': 'Rejet de paume : ignorer la paume et les doigts sur la zone d’écriture',
 
   'draft.needHanzi': 'Saisissez le mot en caractères chinois.',
   'draft.needPinyin': 'Ajoutez le pinyin.',
@@ -107,7 +109,9 @@ export const fr: Messages = {
   'notebook.searchLabel': 'Rechercher dans le carnet',
   'notebook.clearSearch': 'Effacer la recherche',
   'notebook.theme': 'Thème',
+  'notebook.themeFilter': 'Filtrer par thème',
   'notebook.all': 'Tous',
+  'notebook.allThemes': 'Tous les thèmes ({n})',
   'notebook.count': '{shown} / {total} entrées',
   'notebook.emptyTitle': 'Aucun mot pour l’instant',
   'notebook.emptyBody': 'Ajoutez un mot ou importez la liste de votre cours.',
@@ -245,6 +249,8 @@ export const fr: Messages = {
   'training.success': 'Réussite',
   'training.again': 'À revoir',
   'training.knew': 'Je savais',
+  'training.strokes': 'Tracé',
+  'training.hideStrokes': 'Masquer le tracé',
 
   'settings.title': 'Paramètres',
   'settings.about': 'À propos',

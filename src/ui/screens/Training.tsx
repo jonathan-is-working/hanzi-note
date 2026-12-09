@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as db from '../../adapters/db'
 import { speak } from '../../adapters/tts'
 import { now } from '../../app/clock'
@@ -10,8 +10,8 @@ import { availableModes, MODES, pickNext, RANDOM_MODE, type Face, type Pick, typ
 import { meaningOf, t } from '../../i18n'
 import { AudioButton } from '../components/AudioButton'
 import { StrokeTrainer } from '../components/StrokeTrainer'
-import { WritingCanvas } from '../components/WritingCanvas'
-import { Progress, TopBar } from '../m3/components'
+import { StylusToggle, WritingCanvas } from '../components/WritingCanvas'
+import { countThemes, Progress, ThemeSelect, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
@@ -26,7 +26,7 @@ export function TrainingScreen() {
   const [voiceName, setVoiceName] = useState<string | null>(null)
   const voice = !!snap?.voice
 
-  const themes = useMemo(() => [...new Set((snap?.entries ?? []).map((e) => e.theme).filter((t): t is string => !!t))].sort(), [snap])
+  const themes = useMemo(() => countThemes(snap?.entries ?? []), [snap])
   const words: TrainingWord[] = useMemo(() => (snap?.entries ?? []).filter((e) => !theme || e.theme === theme), [snap, theme])
   const modes = availableModes(words, voice)
 
@@ -36,12 +36,9 @@ export function TrainingScreen() {
       <TopBar title={t('training.title')} onBack={back} />
       <main className="page no-nav screen-enter">
         {themes.length > 0 && (
-          <section className="section" aria-labelledby="t-theme">
+          <section className="section" aria-labelledby="t-theme" style={{ marginTop: 8 }}>
             <h2 id="t-theme" className="title-s on-variant">{t('training.words')}</h2>
-            <div className="chips">
-              <button className="chip" aria-pressed={theme === null} onClick={() => setTheme(null)}>{t('training.all', { n: snap?.entries.length ?? 0 })}</button>
-              {themes.map((t) => <button key={t} className="chip" aria-pressed={theme === t} onClick={() => setTheme(t)}>{t}</button>)}
-            </div>
+            <ThemeSelect themes={themes} total={snap?.entries.length ?? 0} value={theme} onChange={setTheme} label={t('training.words')} />
           </section>
         )}
         <section className="section" aria-labelledby="t-mode">
@@ -73,53 +70,94 @@ export function TrainingScreen() {
 }
 
 function Face({ face, w, big, voiceName }: { face: Face; w: TrainingWord; big?: boolean; voiceName: string | null }) {
-  if (face === 'hanzi') return <span className={big ? 'hz-hero' : 'hz-l'} lang="zh-CN" translate="no" style={big ? { fontSize: [...w.simplified].length <= 2 ? 96 : 64 } : undefined}>{w.simplified}</span>
-  if (face === 'pinyin') return <span className={big ? 'display-m' : 'headline-s'}>{toMarked(w.pinyin_canonical, ' ')}</span>
-  if (face === 'sens') return <span className={big ? 'headline-m' : 'body-l'} style={{ maxWidth: '24ch' }}>{meaningOf(w)}</span>
-  return <button className="btn tonal l" onClick={() => void speak(w.simplified, voiceName).catch(() => undefined)}><Icon name="volume_up" />{t('common.listen')}</button>
+  if (face === 'hanzi') return <span className={big ? 'hz-hero' : 'hz-l'} lang="zh-CN" translate="no" style={big ? { fontSize: [...w.simplified].length <= 2 ? 84 : 56 } : undefined}>{w.simplified}</span>
+  if (face === 'pinyin') return <span className={big ? 'headline-m' : 'headline-s'}>{toMarked(w.pinyin_canonical, ' ')}</span>
+  if (face === 'sens') return <span className={big ? 'headline-s' : 'body-l'} style={{ maxWidth: '28ch' }}>{meaningOf(w)}</span>
+  return <button className="btn tonal m" onClick={() => void speak(w.simplified, voiceName).catch(() => undefined)}><Icon name="volume_up" />{t('common.listen')}</button>
 }
 
 /**
  * A practice card: shown face → answer (free drawing when the answer is the character)
- * → reveal → self-report. Shared by free training and by the
- * retry after Again in review (no SRS side effect).
+ * → reveal → self-report. Single-screen no-scroll layout with pinned action dock.
+ * Shared by free training and by the retry after Again in review (no SRS side effect).
  */
-export function PracticeCard({ word, from, to, voiceName, onResult }: { word: TrainingWord; from: Face; to: Face; voiceName: string | null; onResult: (correct: boolean) => void }) {
+export function PracticeCard({ word, from, to, voiceName, onResult, dockExtra }: {
+  word: TrainingWord
+  from: Face
+  to: Face
+  voiceName: string | null
+  onResult: (correct: boolean) => void
+  dockExtra?: ReactNode
+}) {
   const [revealed, setRevealed] = useState(false)
+  const [showStrokes, setShowStrokes] = useState(false)
   const [rec, setRec] = useState(R.emptyRecorder)
   const writes = to === 'hanzi'
   const zones = Math.max(1, [...word.simplified].length)
   useEffect(() => { if (from === 'audio') void speak(word.simplified, voiceName).catch(() => undefined) }, [word, from, voiceName])
-  return (
-    <div className="exercise stack">
-      <div className="prompt-hz" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
-        <Face face={from} w={word} big voiceName={voiceName} />
-        {from === 'pinyin' && to === 'hanzi' && <span className="body-l on-variant">{meaningOf(word)}</span>}
-        {from === 'pinyin' && <div className="audio-row"><AudioButton text={word.simplified} voiceName={voiceName} /></div>}
+
+  const answerCard = (
+    <div className="answer-box">
+      <span className="hz-l" lang="zh-CN" translate="no">{word.simplified}</span>
+      {word.traditional && word.traditional !== word.simplified && <span className="body-s on-variant" lang="zh-TW" translate="no">{word.traditional}</span>}
+      <span className="headline-s">{toMarked(word.pinyin_canonical, ' ')}</span>
+      <span className="body-l">{meaningOf(word)}</span>
+      {word.notes && <span className="body-m on-variant">{word.notes}</span>}
+      <div className="audio-row">
+        <AudioButton text={word.simplified} voiceName={voiceName} />
+        <button type="button" className={`btn s ${showStrokes ? 'tonal' : 'outlined'}`} aria-pressed={showStrokes} onClick={() => setShowStrokes((v) => !v)}>
+          <Icon name="gesture" />{showStrokes ? t('training.hideStrokes') : t('training.strokes')}
+        </button>
       </div>
-      {writes && <WritingCanvas zones={zones} state={rec} setState={setRec} />}
-      {!revealed ? (
-        <div className="reveal-actions">
-          <button className="btn filled m" onClick={() => { setRevealed(true); setRec(R.lock) }}><Icon name="visibility" />{t('common.reveal')}</button>
-          {writes && <button className="btn outlined s" disabled={!rec.strokes.length} onClick={() => setRec(R.clear)}><Icon name="ink_eraser" />{t('common.clear')}</button>}
-        </div>
-      ) : (
-        <>
-          <div className="answer-box">
-            <span className="hz-l" lang="zh-CN" translate="no">{word.simplified}</span>
-            {word.traditional && word.traditional !== word.simplified && <span className="body-s on-variant" lang="zh-TW" translate="no">{word.traditional}</span>}
-            <span className="headline-s">{toMarked(word.pinyin_canonical, ' ')}</span>
-            <span className="body-l">{meaningOf(word)}</span>
-            {word.notes && <span className="body-m on-variant">{word.notes}</span>}
-            <div className="audio-row"><AudioButton text={word.simplified} voiceName={voiceName} /></div>
-          </div>
-          <div className="card"><StrokeTrainer text={word.simplified} /></div>
+    </div>
+  )
+
+  return (
+    <div className="exercise">
+      <div className="exercise-body">
+        {!revealed ? (
+          <>
+            <div className={`prompt-hz ${writes ? 'compact' : ''}`}>
+              <Face face={from} w={word} big voiceName={voiceName} />
+              {from === 'pinyin' && to === 'hanzi' && <span className="body-l on-variant">{meaningOf(word)}</span>}
+              {from === 'pinyin' && <div className="audio-row"><AudioButton text={word.simplified} voiceName={voiceName} /></div>}
+            </div>
+            {writes && (
+              <>
+                <WritingCanvas zones={zones} state={rec} setState={setRec} />
+                <div className="canvas-tools">
+                  <button className="btn outlined s" disabled={!rec.strokes.length} onClick={() => setRec(R.undo)}><Icon name="undo" />{t('review.undoStroke')}</button>
+                  <button className="btn outlined s" disabled={!rec.strokes.length} onClick={() => setRec(R.clear)}><Icon name="ink_eraser" />{t('common.clear')}</button>
+                  <StylusToggle />
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {writes ? (
+              <div className="compare">
+                <div className="compare-item">
+                  <WritingCanvas zones={zones} state={rec} setState={setRec} />
+                </div>
+                <div className="compare-item">{answerCard}</div>
+              </div>
+            ) : answerCard}
+            {showStrokes && <div className="card compact-card"><StrokeTrainer text={word.simplified} compact /></div>}
+          </>
+        )}
+      </div>
+      <div className="session-dock">
+        {!revealed ? (
+          <button className="btn filled m block" onClick={() => { setRevealed(true); setRec(R.lock) }}><Icon name="visibility" />{t('common.reveal')}</button>
+        ) : (
           <div className="btn-group">
             <button className="btn tonal m" onClick={() => onResult(false)}><Icon name="replay" />{t('training.again')}</button>
             <button className="btn filled m" onClick={() => onResult(true)}><Icon name="check" />{t('training.knew')}</button>
           </div>
-        </>
-      )}
+        )}
+        {dockExtra}
+      </div>
     </div>
   )
 }

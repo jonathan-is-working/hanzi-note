@@ -6,22 +6,46 @@
 export interface Point { x: number; y: number; t: number }
 export interface Stroke { points: Point[]; cancelled: boolean }
 
+/** Minimum touch contact diameter (CSS px) treated as an unintended palm resting on the screen. */
+export const PALM_CONTACT_PX = 40
+
+export interface PointerMeta {
+  pointerType?: string
+  width?: number
+  height?: number
+  stylusOnly?: boolean
+}
+
 export interface RecorderState {
   strokes: Stroke[]
-  active: { pointerId: number; stroke: Stroke } | null
+  active: { pointerId: number; pointerType?: string; stroke: Stroke } | null
   locked: boolean
 }
 
 export const emptyRecorder = (): RecorderState => ({ strokes: [], active: null, locked: false })
 
-export function pointerDown(s: RecorderState, pointerId: number, p: Point): RecorderState {
-  if (s.locked || s.active) return s // one finger at a time; ignore the second
-  return { ...s, active: { pointerId, stroke: { points: [p], cancelled: false } } }
+/** True when a touch contact should be rejected as palm (stylus-only mode or palm-sized contact). */
+export function isPalmTouch(meta?: PointerMeta): boolean {
+  if (!meta || meta.pointerType !== 'touch') return false
+  if (meta.stylusOnly) return true
+  return Math.max(meta.width ?? 0, meta.height ?? 0) >= PALM_CONTACT_PX
+}
+
+export function pointerDown(s: RecorderState, pointerId: number, p: Point, meta?: PointerMeta): RecorderState {
+  if (s.locked || isPalmTouch(meta)) return s
+  if (s.active) {
+    // If a stylus touches down while a finger/palm touch is active, discard the palm stroke and let the stylus draw.
+    if (meta?.pointerType === 'pen' && s.active.pointerType === 'touch') {
+      return { ...s, active: { pointerId, pointerType: 'pen', stroke: { points: [p], cancelled: false } } }
+    }
+    return s // one pointer at a time; ignore the second
+  }
+  return { ...s, active: { pointerId, pointerType: meta?.pointerType, stroke: { points: [p], cancelled: false } } }
 }
 
 export function pointerMove(s: RecorderState, pointerId: number, p: Point): RecorderState {
   if (s.locked || !s.active || s.active.pointerId !== pointerId) return s
-  return { ...s, active: { pointerId, stroke: { ...s.active.stroke, points: [...s.active.stroke.points, p] } } }
+  return { ...s, active: { ...s.active, stroke: { ...s.active.stroke, points: [...s.active.stroke.points, p] } } }
 }
 
 /** pointerup: the stroke is kept. */

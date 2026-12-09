@@ -75,6 +75,8 @@ export const en = {
   'strokes.restart': 'Restart',
   'canvas.label_one': 'Writing area, {n} box',
   'canvas.label_other': 'Writing area, {n} boxes',
+  'canvas.stylusOnly': 'Stylus only',
+  'canvas.stylusHint': 'Palm rejection: ignore finger and palm touches while writing',
 
   'draft.needHanzi': 'Type the word in Chinese characters.',
   'draft.needPinyin': 'Add the pinyin.',
@@ -106,7 +108,9 @@ export const en = {
   'notebook.searchLabel': 'Search the notebook',
   'notebook.clearSearch': 'Clear search',
   'notebook.theme': 'Theme',
+  'notebook.themeFilter': 'Filter by theme',
   'notebook.all': 'All',
+  'notebook.allThemes': 'All themes ({n})',
   'notebook.count': '{shown} / {total} entries',
   'notebook.emptyTitle': 'No words yet',
   'notebook.emptyBody': 'Add a word or import your course list.',
@@ -244,6 +248,8 @@ export const en = {
   'training.success': 'Success rate',
   'training.again': 'Review again',
   'training.knew': 'I knew it',
+  'training.strokes': 'Strokes',
+  'training.hideStrokes': 'Hide strokes',
 
   'settings.title': 'Settings',
   'settings.about': 'About',

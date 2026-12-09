@@ -73,3 +73,45 @@ export function Progress({ value, max, label }: { value: number; max: number; la
     </div>
   )
 }
+
+export interface ThemeOption { name: string; count: number }
+
+/** Groups entries by theme with natural numeric sorting (e.g. Dictée 2 before Dictée 10). */
+export function countThemes(entries: Array<{ theme?: string | null }>): ThemeOption[] {
+  const counts = new Map<string, number>()
+  for (const e of entries) {
+    if (!e.theme) continue
+    counts.set(e.theme, (counts.get(e.theme) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    .map(([name, count]) => ({ name, count }))
+}
+
+/** M3-styled native dropdown for filtering by theme. */
+export function ThemeSelect({ themes, total, value, onChange, label }: {
+  themes: ThemeOption[]
+  total: number
+  value: string | null
+  onChange: (theme: string | null) => void
+  label?: string
+}) {
+  if (!themes.length) return null
+  return (
+    <label className="select-pill">
+      <Icon name="filter_list" size={20} className="select-lead" />
+      <select
+        name="theme"
+        aria-label={label ?? t('notebook.themeFilter')}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        <option value="">{t('notebook.allThemes', { n: total })}</option>
+        {themes.map((th) => (
+          <option key={th.name} value={th.name}>{`${th.name} (${th.count})`}</option>
+        ))}
+      </select>
+      <Icon name="arrow_drop_down" size={22} className="select-trail" />
+    </label>
+  )
+}

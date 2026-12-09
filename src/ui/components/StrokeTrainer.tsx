@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
 import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/strokes'
+import { isPalmTouch, PALM_CONTACT_PX } from '../../domain/strokeRecorder'
 import { t } from '../../i18n'
 import { Icon } from '../m3/Icon'
+import { getStylusOnly, notifyPenDown, notifyPenHover } from '../palmRejection'
+import { StylusToggle } from './WritingCanvas'
 
 /**
  * Strokes: Animation (order and direction), Guided (outline shown, hint after 2 misses),
- * Free (no model: the finger stroke stays, a wrong stroke is removed).
+ * Free (no model: the finger/stylus stroke stays, a wrong stroke is removed).
  * In both quizzes a rejected stroke never advances. No SRS grade.
  */
 export const GUIDED_LENIENCY = 1.0
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined
 type Mode = 'animate' | 'guided' | 'free'
 
-export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate' }: { text: string; onPracticeComplete?: (ch: string, mistakes: number) => void; initialMode?: Mode }) {
+export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate', compact = false }: {
+  text: string
+  onPracticeComplete?: (ch: string, mistakes: number) => void
+  initialMode?: Mode
+  compact?: boolean
+}) {
   const chars = [...text].filter((c) => /\p{Script=Han}/u.test(c))
   const [ch, setCh] = useState(chars[0] ?? '')
   const [mode, setMode] = useState<Mode>(initialMode)
@@ -26,19 +34,115 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
 
   useEffect(() => { void loadStrokeIndex().then(() => setReady(true)) }, [])
 
+  // Palm rejection + stylus pointer bridge for HanziWriter (which only listens to mouse & touch[0]).
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    let activePenId: number | null = null
+    let lastPenAt = 0
+    const targetSvg = () => el.querySelector('svg')
+    const fireMouse = (type: 'mousedown' | 'mousemove' | 'mouseup', e: PointerEvent) => {
+      const svg = targetSvg()
+      if (!svg) return
+      svg.dispatchEvent(new MouseEvent(type, {
+        bubbles: type === 'mouseup',
+        cancelable: true,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        buttons: type === 'mouseup' ? 0 : 1,
+      }))
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') {
+        notifyPenDown()
+        activePenId = e.pointerId
+        lastPenAt = Date.now()
+        e.preventDefault()
+        e.stopPropagation()
+        try { el.setPointerCapture(e.pointerId) } catch { /* synthetic */ }
+        fireMouse('mousedown', e)
+        return
+      }
+      if (e.pointerType === 'touch' && (activePenId !== null || isPalmTouch({ pointerType: 'touch', width: e.width, height: e.height, stylusOnly: getStylusOnly() }))) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') {
+        if (e.buttons === 0) { notifyPenHover(); return }
+        if (activePenId === e.pointerId) {
+          e.preventDefault()
+          e.stopPropagation()
+          fireMouse('mousemove', e)
+        }
+      }
+    }
+    const onPointerEnd = (e: PointerEvent) => {
+      if (activePenId !== null && activePenId === e.pointerId) {
+        activePenId = null
+        lastPenAt = Date.now()
+        e.preventDefault()
+        e.stopPropagation()
+        fireMouse('mouseup', e)
+      }
+    }
+    const isTouchBlocked = (e: TouchEvent) => {
+      if (getStylusOnly() || activePenId !== null) return true
+      for (const touch of Array.from(e.changedTouches)) {
+        if (Math.max(touch.radiusX ?? 0, touch.radiusY ?? 0) * 2 >= PALM_CONTACT_PX) return true
+      }
+      return false
+    }
+    const onTouch = (e: TouchEvent) => {
+      if (isTouchBlocked(e)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+    }
+    const onMouse = (e: MouseEvent) => {
+      // Drop browser-generated compatibility mouse events while driving HanziWriter from pen PointerEvents.
+      if (e.isTrusted && (activePenId !== null || Date.now() - lastPenAt < 500)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+    }
+    el.addEventListener('pointerdown', onPointerDown, { capture: true })
+    el.addEventListener('pointermove', onPointerMove, { capture: true })
+    el.addEventListener('pointerup', onPointerEnd, { capture: true })
+    el.addEventListener('pointercancel', onPointerEnd, { capture: true })
+    el.addEventListener('touchstart', onTouch, { capture: true, passive: false })
+    el.addEventListener('touchmove', onTouch, { capture: true, passive: false })
+    el.addEventListener('touchend', onTouch, { capture: true, passive: false })
+    el.addEventListener('touchcancel', onTouch, { capture: true, passive: false })
+    el.addEventListener('mousedown', onMouse, { capture: true })
+    return () => {
+      el.removeEventListener('pointerdown', onPointerDown, { capture: true })
+      el.removeEventListener('pointermove', onPointerMove, { capture: true })
+      el.removeEventListener('pointerup', onPointerEnd, { capture: true })
+      el.removeEventListener('pointercancel', onPointerEnd, { capture: true })
+      el.removeEventListener('touchstart', onTouch, { capture: true })
+      el.removeEventListener('touchmove', onTouch, { capture: true })
+      el.removeEventListener('touchend', onTouch, { capture: true })
+      el.removeEventListener('touchcancel', onTouch, { capture: true })
+      el.removeEventListener('mousedown', onMouse, { capture: true })
+    }
+  }, [ready, ch, mode, run])
+
   useEffect(() => {
     const el = host.current
     if (!el || !ready || !ch) return
     el.innerHTML = ''
     setStatus('')
     if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
-    const size = Math.min(280, window.innerWidth - 80)
+    const maxDim = compact ? Math.min(200, Math.floor(window.innerHeight * 0.28)) : 280
+    const size = Math.max(140, Math.min(maxDim, window.innerWidth - 80))
     const w = HanziWriter.create(el, ch, {
-      width: size, height: size, padding: 12, charDataLoader: loadCharData,
+      width: size, height: size, padding: compact ? 8 : 12, charDataLoader: loadCharData,
       strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'),
       drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
       showCharacter: mode === 'animate', showOutline: mode !== 'free',
-      strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: 28,
+      strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: compact ? 22 : 28,
     })
     if (mode === 'animate') void w.animateCharacter()
     else void w.quiz({
@@ -47,12 +151,12 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes) },
     })
     return () => { el.innerHTML = '' }
-  }, [ch, mode, ready, run])
+  }, [ch, mode, ready, run, compact])
 
   if (!chars.length) return null
   const pick = (m: Mode) => { setMode(m); setRun((r) => r + 1) }
   return (
-    <div className="trainer">
+    <div className={`trainer ${compact ? 'compact' : ''}`}>
       {chars.length > 1 && (
         <div className="cbg" role="group" aria-label={t('strokes.character')}>
           {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => { setCh(c); setRun((r) => r + 1) }}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
@@ -67,6 +171,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       <div className="row-wrap" style={{ justifyContent: 'center', minHeight: 40 }}>
         {status && <span className="body-m on-variant" role="status">{status}</span>}
         <button className="btn text s" onClick={() => setRun((r) => r + 1)}><Icon name="replay" />{t('strokes.restart')}</button>
+        {mode !== 'animate' && <StylusToggle />}
       </div>
     </div>
   )
