@@ -2,6 +2,7 @@ import type { Messages } from './en'
 
 export const fr: Messages = {
   'common.cancel': 'Annuler',
+  'common.close': 'Fermer',
   'common.save': 'Enregistrer',
   'common.back': 'Retour',
   'common.next': 'Suivant',
@@ -191,6 +192,7 @@ export const fr: Messages = {
   'entry.archivedNote': 'Révision archivée : consultation seule.',
   'entry.noMeaning': 'sens non défini',
   'entry.reviews': 'Révisions',
+  'entry.info': 'Informations',
   'entry.strokes': 'Tracé',
   'entry.deleteTitle': 'Supprimer « {word} » ?',
   'entry.deleteBody': 'Si le mot a déjà été révisé, il sera archivé (non effacé) pour préserver l’historique.',

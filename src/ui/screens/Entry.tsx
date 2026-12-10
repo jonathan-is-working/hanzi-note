@@ -38,7 +38,7 @@ export function EntryScreen({ id }: { id: string }) {
   const [entry, setEntry] = useState<EntryRevisionRow | null>(null)
   const [voiceName, setVoiceName] = useState<string | null>(null)
   const [editing, setEditing] = useState<EntryDraft | null>(null)
-  const [dialog, setDialog] = useState<'delete' | 'revise' | null>(null)
+  const [dialog, setDialog] = useState<'delete' | 'revise' | 'info' | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -100,42 +100,45 @@ export function EntryScreen({ id }: { id: string }) {
 
   return (
     <>
-      <TopBar title={<span className="visually-hidden">{t('entry.titleOf', { word: entry.simplified })}</span>} onBack={back} actions={!archived && <>
-        <button className="icon-btn" aria-label={t('common.edit')} onClick={startEdit}><Icon name="edit" /></button>
-        <button className="icon-btn" aria-label={t('common.delete')} onClick={() => setDialog('delete')}><Icon name="delete" /></button>
+      <TopBar title={<span className="visually-hidden">{t('entry.titleOf', { word: entry.simplified })}</span>} onBack={back} actions={<>
+        <button className="icon-btn" aria-label={t('entry.info')} onClick={() => setDialog('info')}><Icon name="info" /></button>
+        {!archived && <>
+          <button className="icon-btn" aria-label={t('common.edit')} onClick={startEdit}><Icon name="edit" /></button>
+          <button className="icon-btn" aria-label={t('common.delete')} onClick={() => setDialog('delete')}><Icon name="delete" /></button>
+        </>}
       </>} />
-      <main className="page no-nav screen-enter">
+      <main className="page no-nav screen-enter entry-page">
         {archived && <p className="note body-m"><Icon name="info" size={20} />{t('entry.archivedNote')}</p>}
         <section className="word-hero">
-          <span className="hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 96 : [...entry.simplified].length === 3 ? 80 : 60 }}>{entry.simplified}</span>
+          <span className="hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 64 : [...entry.simplified].length === 3 ? 52 : 42 }}>{entry.simplified}</span>
           <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
           <span className="body-l meaning">{meaningOf(entry) ?? <i className="on-variant">{t('entry.noMeaning')}</i>}</span>
           {entry.traditional && entry.traditional !== entry.simplified && <span className="body-s on-variant" lang="zh-TW" translate="no">{entry.traditional}</span>}
           {entry.notes && <span className="body-m on-variant">{entry.notes}</span>}
-          {entry.theme && <span className="chip static" style={{ marginTop: 8 }}>{entry.theme}</span>}
-          <div className="audio-row"><AudioButton text={entry.simplified} voiceName={voiceName} status={audio} /></div>
-        </section>
-
-        <section className="section" aria-labelledby="srs">
-          <h2 id="srs" className="title-s on-variant">{t('entry.reviews')}</h2>
-          <ul className="list on-container">
-            {SKILLS.map((k) => (
-              <li key={k.id}><div className="item static two">
-                <Icon name={k.icon} className="lead-icon" />
-                <span className="grow"><span className="body-l">{t(`skill.${k.id}`)}</span><span className="body-m supporting">{stateLabel(states.find((s) => s.skill === k.id), entry, audio === 'verified')}</span></span>
-              </div></li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="section" aria-labelledby="strokes">
-          <h2 id="strokes" className="title-s on-variant">{t('entry.strokes')}</h2>
-          <div className="card">
-            <StrokeTrainer text={entry.simplified} onPracticeComplete={(ch, mistakes) => { if (!archived) void db.recordPractice(entry.id, ch, mistakes) }} />
+          <div className="audio-row">
+            <AudioButton text={entry.simplified} voiceName={voiceName} status={audio} />
+            {entry.theme && <span className="chip static">{entry.theme}</span>}
           </div>
         </section>
 
+        <section className="entry-strokes" aria-label={t('entry.strokes')}>
+          <div className="card compact-card">
+            <StrokeTrainer text={entry.simplified} compact onPracticeComplete={(ch, mistakes) => { if (!archived) void db.recordPractice(entry.id, ch, mistakes) }} />
+          </div>
+        </section>
       </main>
+
+      <Dialog open={dialog === 'info'} onClose={() => setDialog(null)} icon="info" title={t('entry.reviews')}
+        actions={<button className="btn text s" onClick={() => setDialog(null)}>{t('common.close')}</button>}>
+        <ul className="list on-container">
+          {SKILLS.map((k) => (
+            <li key={k.id}><div className="item static two">
+              <Icon name={k.icon} className="lead-icon" />
+              <span className="grow"><span className="body-l">{t(`skill.${k.id}`)}</span><span className="body-m supporting">{stateLabel(states.find((s) => s.skill === k.id), entry, audio === 'verified')}</span></span>
+            </div></li>
+          ))}
+        </ul>
+      </Dialog>
 
       <Dialog open={dialog === 'delete'} onClose={() => setDialog(null)} icon="delete" title={t('entry.deleteTitle', { word: entry.simplified })}
         actions={<><button className="btn text s" onClick={() => setDialog(null)}>{t('common.cancel')}</button><button className="btn danger-text s" disabled={busy} onClick={del}>{t('common.delete')}</button></>}>

@@ -1,6 +1,7 @@
 /** English catalog: the source of truth for message keys. */
 export const en = {
   'common.cancel': 'Cancel',
+  'common.close': 'Close',
   'common.save': 'Save',
   'common.back': 'Back',
   'common.next': 'Next',
@@ -190,6 +191,7 @@ export const en = {
   'entry.archivedNote': 'Archived revision: read only.',
   'entry.noMeaning': 'meaning not defined',
   'entry.reviews': 'Reviews',
+  'entry.info': 'Information',
   'entry.strokes': 'Strokes',
   'entry.deleteTitle': 'Delete “{word}”?',
   'entry.deleteBody': 'If the word has already been reviewed, it will be archived (not erased) to preserve its history.',

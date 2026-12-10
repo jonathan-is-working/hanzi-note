@@ -27,10 +27,12 @@
 .due-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--md-sys-color-primary); flex-shrink: 0; }
 .due-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
-/* Fiche */
-.word-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 24px; gap: 4px; }
+/* Fiche (single-page no-scroll: compact header + strokes directly visible) */
+.entry-page { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(var(--safe-bottom) + 12px); }
+.word-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 6px; gap: 2px; }
 .word-hero .meaning { max-width: 32ch; }
-.word-hero .audio-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+.word-hero .audio-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+.entry-strokes { margin: 0; }
 
 /* Stroke trainer (Hanzi Writer) */
 .trainer { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
