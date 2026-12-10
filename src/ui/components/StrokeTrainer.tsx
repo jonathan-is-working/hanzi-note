@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import HanziWriter from 'hanzi-writer'
 import { hasStrokeData, loadCharData, loadStrokeIndex } from '../../adapters/strokes'
-import { isPalmTouch, PALM_CONTACT_PX } from '../../domain/strokeRecorder'
 import { t } from '../../i18n'
 import { Icon } from '../m3/Icon'
-import { getStylusOnly, notifyPenDown, notifyPenHover } from '../palmRejection'
+import { notifyPenActivity, shouldRejectTouch } from '../palmRejection'
 import { StylusToggle } from './WritingCanvas'
 
 /**
@@ -34,12 +33,13 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
 
   useEffect(() => { void loadStrokeIndex().then(() => setReady(true)) }, [])
 
-  // Palm rejection + stylus pointer bridge for HanziWriter (which only listens to mouse & touch[0]).
+  // Stylus palm rejection + pointer bridge for HanziWriter (which only listens to mouse & touch[0]).
+  // Normal finger touch passes straight through untouched unless stylus protection is active.
   useEffect(() => {
     const el = host.current
     if (!el) return
     let activePenId: number | null = null
-    let lastPenAt = 0
+    let lastPenBridgeAt = 0
     const targetSvg = () => el.querySelector('svg')
     const fireMouse = (type: 'mousedown' | 'mousemove' | 'mouseup', e: PointerEvent) => {
       const svg = targetSvg()
@@ -54,23 +54,23 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     }
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'pen') {
-        notifyPenDown()
+        notifyPenActivity()
         activePenId = e.pointerId
-        lastPenAt = Date.now()
+        lastPenBridgeAt = Date.now()
         e.preventDefault()
         e.stopPropagation()
         try { el.setPointerCapture(e.pointerId) } catch { /* synthetic */ }
         fireMouse('mousedown', e)
         return
       }
-      if (e.pointerType === 'touch' && (activePenId !== null || isPalmTouch({ pointerType: 'touch', width: e.width, height: e.height, stylusOnly: getStylusOnly() }))) {
+      if (e.pointerType === 'touch' && (activePenId !== null || shouldRejectTouch())) {
         e.preventDefault()
         e.stopPropagation()
       }
     }
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'pen') {
-        if (e.buttons === 0) { notifyPenHover(); return }
+        notifyPenActivity()
         if (activePenId === e.pointerId) {
           e.preventDefault()
           e.stopPropagation()
@@ -80,29 +80,23 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     }
     const onPointerEnd = (e: PointerEvent) => {
       if (activePenId !== null && activePenId === e.pointerId) {
+        notifyPenActivity()
         activePenId = null
-        lastPenAt = Date.now()
+        lastPenBridgeAt = Date.now()
         e.preventDefault()
         e.stopPropagation()
         fireMouse('mouseup', e)
       }
     }
-    const isTouchBlocked = (e: TouchEvent) => {
-      if (getStylusOnly() || activePenId !== null) return true
-      for (const touch of Array.from(e.changedTouches)) {
-        if (Math.max(touch.radiusX ?? 0, touch.radiusY ?? 0) * 2 >= PALM_CONTACT_PX) return true
-      }
-      return false
-    }
     const onTouch = (e: TouchEvent) => {
-      if (isTouchBlocked(e)) {
+      if (activePenId !== null || shouldRejectTouch()) {
         e.preventDefault()
         e.stopImmediatePropagation()
       }
     }
     const onMouse = (e: MouseEvent) => {
       // Drop browser-generated compatibility mouse events while driving HanziWriter from pen PointerEvents.
-      if (e.isTrusted && (activePenId !== null || Date.now() - lastPenAt < 500)) {
+      if (e.isTrusted && (activePenId !== null || Date.now() - lastPenBridgeAt < 500)) {
         e.preventDefault()
         e.stopImmediatePropagation()
       }
@@ -135,14 +129,14 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     el.innerHTML = ''
     setStatus('')
     if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
-    const maxDim = compact ? Math.min(200, Math.floor(window.innerHeight * 0.28)) : 280
-    const size = Math.max(140, Math.min(maxDim, window.innerWidth - 80))
+    const maxDim = compact ? Math.min(220, Math.floor(window.innerHeight * 0.3)) : 280
+    const size = Math.max(150, Math.min(maxDim, window.innerWidth - 80))
     const w = HanziWriter.create(el, ch, {
       width: size, height: size, padding: compact ? 8 : 12, charDataLoader: loadCharData,
       strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'),
       drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
       showCharacter: mode === 'animate', showOutline: mode !== 'free',
-      strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: compact ? 22 : 28,
+      strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: compact ? 24 : 28,
     })
     if (mode === 'animate') void w.animateCharacter()
     else void w.quiz({

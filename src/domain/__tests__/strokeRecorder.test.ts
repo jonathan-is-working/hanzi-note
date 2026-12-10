@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clear, emptyRecorder, isPalmTouch, lock, PALM_CONTACT_PX, pointerCancel, pointerDown, pointerMove, pointerUp, undo } from '../strokeRecorder'
+import { clear, discardActiveTouch, emptyRecorder, isPalmTouch, lock, pointerCancel, pointerDown, pointerMove, pointerUp, undo } from '../strokeRecorder'
 
 const p = (x: number, y: number, t = 0) => ({ x, y, t })
 
@@ -17,22 +17,23 @@ describe('strokeRecorder', () => {
     expect(s.active?.pointerId).toBe(1)
     expect(s.strokes).toHaveLength(0)
   })
-  it('rejects palm touches in stylus-only mode or with large contact area', () => {
-    expect(isPalmTouch({ pointerType: 'touch', stylusOnly: true })).toBe(true)
-    expect(isPalmTouch({ pointerType: 'pen', stylusOnly: true })).toBe(false)
-    expect(isPalmTouch({ pointerType: 'mouse', stylusOnly: true })).toBe(false)
-    expect(isPalmTouch({ pointerType: 'touch', width: PALM_CONTACT_PX, height: 12 })).toBe(true)
-    expect(isPalmTouch({ pointerType: 'touch', width: 12, height: 12 })).toBe(false)
+  it('allows normal touch when palm rejection is off and rejects touch when active', () => {
+    expect(isPalmTouch({ pointerType: 'touch', rejectTouch: false })).toBe(false)
+    expect(isPalmTouch({ pointerType: 'touch', rejectTouch: true })).toBe(true)
+    expect(isPalmTouch({ pointerType: 'pen', rejectTouch: true })).toBe(false)
+    expect(isPalmTouch({ pointerType: 'mouse', rejectTouch: true })).toBe(false)
 
     const s0 = emptyRecorder()
-    expect(pointerDown(s0, 1, p(0, 0), { pointerType: 'touch', stylusOnly: true })).toBe(s0)
-    expect(pointerDown(s0, 2, p(0, 0), { pointerType: 'touch', width: PALM_CONTACT_PX, height: PALM_CONTACT_PX })).toBe(s0)
-    const sPen = pointerDown(s0, 3, p(1, 2), { pointerType: 'pen', stylusOnly: true })
+    expect(pointerDown(s0, 1, p(0, 0), { pointerType: 'touch', rejectTouch: true })).toBe(s0)
+    const sTouch = pointerDown(s0, 2, p(1, 2), { pointerType: 'touch', rejectTouch: false })
+    expect(sTouch.active?.pointerId).toBe(2)
+    const sPen = pointerDown(s0, 3, p(1, 2), { pointerType: 'pen', rejectTouch: true })
     expect(sPen.active?.pointerId).toBe(3)
   })
-  it('discards an active touch stroke when a stylus takes over', () => {
+  it('discards an active touch stroke when a stylus takes over or hovers', () => {
     let s = pointerDown(emptyRecorder(), 1, p(0, 0), { pointerType: 'touch' })
     s = pointerMove(s, 1, p(2, 2))
+    expect(discardActiveTouch(s).active).toBeNull()
     s = pointerDown(s, 2, p(10, 10), { pointerType: 'pen' })
     expect(s.strokes).toHaveLength(0)
     expect(s.active?.pointerId).toBe(2)

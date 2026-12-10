@@ -2,43 +2,49 @@ import { useRef, type CSSProperties, type Dispatch, type PointerEvent, type SetS
 import * as R from '../../domain/strokeRecorder'
 import { t } from '../../i18n'
 import { Icon } from '../m3/Icon'
-import { notifyPenDown, notifyPenHover, useStylusOnly } from '../palmRejection'
+import { notifyPenActivity, shouldRejectTouch, useStylusOnly } from '../palmRejection'
 
 /**
  * Free-hand canvas (FR-WRITE-01/03/04): one box per character, no model,
- * no shadow, no feedback. touch-action:none, palm rejection for tablet styluses,
+ * no shadow, no feedback. touch-action:none, stylus palm rejection,
  * pointercancel handled, state owned by the parent (survives rerenders).
  */
 const CELL = 100
 export function WritingCanvas({ zones, state, setState }: { zones: number; state: R.RecorderState; setState: Dispatch<SetStateAction<R.RecorderState>> }) {
   const svg = useRef<SVGSVGElement>(null)
-  const [stylusOnly] = useStylusOnly()
+  const activeId = useRef<number | null>(null)
+  useStylusOnly() // wires global pen hover/contact listener
   const width = CELL * zones
   const pt = (e: PointerEvent): R.Point => {
     const r = svg.current!.getBoundingClientRect()
     return { x: ((e.clientX - r.left) / r.width) * width, y: ((e.clientY - r.top) / r.height) * CELL, t: e.timeStamp }
   }
   const onDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === 'pen') notifyPenDown()
-    const meta: R.PointerMeta = { pointerType: e.pointerType, width: e.width, height: e.height, stylusOnly }
+    if (e.pointerType === 'pen') notifyPenActivity()
+    const meta: R.PointerMeta = { pointerType: e.pointerType, rejectTouch: shouldRejectTouch() }
     if (R.isPalmTouch(meta)) return
     e.preventDefault()
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
+    if (activeId.current === null || e.pointerType === 'pen') activeId.current = e.pointerId
     const p = pt(e)
     setState((s) => R.pointerDown(s, e.pointerId, p, meta))
   }
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === 'pen' && e.buttons === 0) { notifyPenHover(); return }
-    if (state.active?.pointerId !== e.pointerId) return
+    if (e.pointerType === 'pen') {
+      notifyPenActivity()
+      if (e.buttons === 0) { setState(R.discardActiveTouch); return }
+    }
+    if (activeId.current !== e.pointerId) return
     const p = pt(e)
     setState((s) => R.pointerMove(s, e.pointerId, p))
   }
   const onUp = (e: PointerEvent<SVGSVGElement>) => {
-    if (state.active?.pointerId !== e.pointerId) return
+    if (e.pointerType === 'pen') notifyPenActivity()
+    if (activeId.current === e.pointerId) activeId.current = null
     setState((s) => R.pointerUp(s, e.pointerId))
   }
   const onCancel = (e: PointerEvent<SVGSVGElement>) => {
-    if (state.active?.pointerId !== e.pointerId) return
+    if (activeId.current === e.pointerId) activeId.current = null
     setState((s) => R.pointerCancel(s, e.pointerId))
   }
   const strokes = state.active ? [...state.strokes, state.active.stroke] : state.strokes

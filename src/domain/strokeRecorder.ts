@@ -6,14 +6,10 @@
 export interface Point { x: number; y: number; t: number }
 export interface Stroke { points: Point[]; cancelled: boolean }
 
-/** Minimum touch contact diameter (CSS px) treated as an unintended palm resting on the screen. */
-export const PALM_CONTACT_PX = 40
-
 export interface PointerMeta {
   pointerType?: string
-  width?: number
-  height?: number
-  stylusOnly?: boolean
+  /** True when palm rejection is currently active (stylus hover/grace window or manual stylus-only toggle). */
+  rejectTouch?: boolean
 }
 
 export interface RecorderState {
@@ -24,11 +20,9 @@ export interface RecorderState {
 
 export const emptyRecorder = (): RecorderState => ({ strokes: [], active: null, locked: false })
 
-/** True when a touch contact should be rejected as palm (stylus-only mode or palm-sized contact). */
+/** True when a touch contact should be rejected as palm (only while stylus protection is active). */
 export function isPalmTouch(meta?: PointerMeta): boolean {
-  if (!meta || meta.pointerType !== 'touch') return false
-  if (meta.stylusOnly) return true
-  return Math.max(meta.width ?? 0, meta.height ?? 0) >= PALM_CONTACT_PX
+  return meta?.pointerType === 'touch' && !!meta.rejectTouch
 }
 
 export function pointerDown(s: RecorderState, pointerId: number, p: Point, meta?: PointerMeta): RecorderState {
@@ -41,6 +35,12 @@ export function pointerDown(s: RecorderState, pointerId: number, p: Point, meta?
     return s // one pointer at a time; ignore the second
   }
   return { ...s, active: { pointerId, pointerType: meta?.pointerType, stroke: { points: [p], cancelled: false } } }
+}
+
+/** Discards an in-progress touch stroke (e.g. palm rested just before the stylus hovered). */
+export function discardActiveTouch(s: RecorderState): RecorderState {
+  if (s.locked || s.active?.pointerType !== 'touch') return s
+  return { ...s, active: null }
 }
 
 export function pointerMove(s: RecorderState, pointerId: number, p: Point): RecorderState {

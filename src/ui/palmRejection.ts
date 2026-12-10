@@ -1,64 +1,60 @@
 /**
  * Stylus palm rejection state for tablet drawing canvases (WritingCanvas & StrokeTrainer).
  *
- * - Automatically engages stylus-only mode when a pen pointer hovers or touches down,
- *   so resting a palm on the screen never draws stray marks.
- * - Remembers the preference in localStorage so subsequent launches on a tablet start protected.
- * - Users can manually toggle stylus-only mode off (to draw with a finger) or on (before touching).
+ * - Touch writing works normally by default on phones and tablets (no contact-size heuristic,
+ *   because Android WebView often reports large width/height for regular fingertips).
+ * - Whenever a pen pointer hovers or draws, touch events on the canvas are automatically
+ *   ignored for a short grace window (PEN_GRACE_MS) so a resting palm never leaves stray marks.
+ * - Users can also toggle manual "Stylus only" mode for strict palm rejection during long pauses.
  */
 import { useSyncExternalStore } from 'react'
 
-const STORAGE_KEY = 'hanzinote_stylus_only'
+export const PEN_GRACE_MS = 1500
+
 const listeners = new Set<() => void>()
-
-function readInitial(): boolean {
-  try { return localStorage.getItem(STORAGE_KEY) === '1' } catch { return false }
-}
-
-let stylusOnly = readInitial()
-let manualOff = false
+let manualStylusOnly = false
+let lastPenAt = 0
 let globalWired = false
 
 function emit() {
   for (const fn of listeners) fn()
 }
 
-export function getStylusOnly(): boolean {
-  return stylusOnly
+export function getManualStylusOnly(): boolean {
+  return manualStylusOnly
 }
 
-export function setStylusOnly(next: boolean, manual = false): void {
-  if (manual) manualOff = !next
-  if (stylusOnly === next) return
-  stylusOnly = next
-  try { localStorage.setItem(STORAGE_KEY, next ? '1' : '0') } catch { /* ignore */ }
+export function setManualStylusOnly(next: boolean): void {
+  if (manualStylusOnly === next) return
+  manualStylusOnly = next
   emit()
 }
 
-/** Called on pen pointerdown: always enables stylus-only mode. */
-export function notifyPenDown(): void {
-  manualOff = false
-  setStylusOnly(true)
+/** Records stylus hover or contact to activate the automatic palm-rejection grace window. */
+export function notifyPenActivity(now = Date.now()): void {
+  lastPenAt = now
 }
 
-/** Called on pen hover (pointerenter/pointermove): enables unless the user explicitly turned it off. */
-export function notifyPenHover(): void {
-  if (!manualOff) setStylusOnly(true)
+/** True when touch input on a drawing canvas should be ignored as palm. */
+export function shouldRejectTouch(now = Date.now()): boolean {
+  return manualStylusOnly || (lastPenAt > 0 && now - lastPenAt < PEN_GRACE_MS)
 }
 
 function wireGlobalPenListener() {
   if (globalWired || typeof window === 'undefined') return
   globalWired = true
-  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') notifyPenDown() }, { capture: true, passive: true })
-  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'pen') notifyPenHover() }, { capture: true, passive: true })
+  const onPen = (e: PointerEvent) => { if (e.pointerType === 'pen') notifyPenActivity() }
+  window.addEventListener('pointerdown', onPen, { capture: true, passive: true })
+  window.addEventListener('pointermove', onPen, { capture: true, passive: true })
+  window.addEventListener('pointerup', onPen, { capture: true, passive: true })
 }
 
 export function useStylusOnly(): [boolean, (next: boolean) => void] {
   wireGlobalPenListener()
   const active = useSyncExternalStore(
     (cb) => { listeners.add(cb); return () => { listeners.delete(cb) } },
-    getStylusOnly,
+    getManualStylusOnly,
     () => false,
   )
-  return [active, (next: boolean) => setStylusOnly(next, true)]
+  return [active, setManualStylusOnly]
 }
