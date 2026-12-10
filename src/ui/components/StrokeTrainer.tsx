@@ -129,22 +129,46 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     el.innerHTML = ''
     setStatus('')
     if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
+    let cancelled = false
     const maxDim = compact ? Math.min(220, Math.floor(window.innerHeight * 0.3)) : 280
     const size = Math.max(150, Math.min(maxDim, window.innerWidth - 80))
     const w = HanziWriter.create(el, ch, {
       width: size, height: size, padding: compact ? 8 : 12, charDataLoader: loadCharData,
       strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'),
       drawingColor: css('--md-sys-color-primary'), highlightColor: css('--md-sys-color-tertiary'), radicalColor: null,
-      showCharacter: mode === 'animate', showOutline: mode !== 'free',
+      showCharacter: false, showOutline: mode !== 'free',
       strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: compact ? 24 : 28,
     })
-    if (mode === 'animate') void w.animateCharacter()
-    else void w.quiz({
-      leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
-      showHintAfterMisses: mode === 'guided' ? 2 : false,
-      onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes) },
-    })
-    return () => { el.innerHTML = '' }
+    if (mode === 'animate') {
+      const dark = document.documentElement.dataset.theme === 'dark'
+      const activeStrokeColor = dark ? '#ff5252' : '#d32f2f'
+      const pause = (ms: number) => new Promise<void>((res) => { setTimeout(res, ms) })
+      void (async () => {
+        await w.hideCharacter({ duration: 0 })
+        if (cancelled) return
+        const paths = el.querySelectorAll<SVGPathElement>('svg > g > g:nth-of-type(2) path')
+        for (let i = 0; i < paths.length; i++) {
+          if (cancelled) return
+          const path = paths[i]
+          if (path) {
+            path.style.transition = 'stroke 150ms ease'
+            path.style.stroke = activeStrokeColor
+          }
+          await w.animateStroke(i)
+          if (cancelled) return
+          await pause(250)
+          if (cancelled) return
+          if (path) path.style.stroke = ''
+        }
+      })()
+    } else {
+      void w.quiz({
+        leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
+        showHintAfterMisses: mode === 'guided' ? 2 : false,
+        onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes) },
+      })
+    }
+    return () => { cancelled = true; el.innerHTML = '' }
   }, [ch, mode, ready, run, compact])
 
   if (!chars.length) return null
