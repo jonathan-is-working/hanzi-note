@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import * as db from '../../adapters/db'
 import { now } from '../../app/clock'
 import { getVoiceName } from '../../app/services'
@@ -33,13 +33,34 @@ function stateLabel(s: SkillStateRow | undefined, e: EntryRevisionRow, audioOk: 
   return t('entry.stats', { status, reps: c.reps, lapses: c.lapses, when })
 }
 
-export function EntryScreen({ id }: { id: string }) {
+export function EntryScreen({ id, ids }: { id: string; ids?: string[] }) {
   const { snap, reload, back, toast, replace } = useApp()
   const [entry, setEntry] = useState<EntryRevisionRow | null>(null)
   const [voiceName, setVoiceName] = useState<string | null>(null)
   const [editing, setEditing] = useState<EntryDraft | null>(null)
   const [dialog, setDialog] = useState<'delete' | 'revise' | 'info' | null>(null)
   const [busy, setBusy] = useState(false)
+  const swipeStart = useRef<{ x: number; y: number; id: number } | null>(null)
+
+  const navIds = useMemo(() => (ids?.length ? ids : (snap?.entries ?? []).map((x) => x.id)), [ids, snap])
+  const navIdx = navIds.indexOf(id)
+  const go = useCallback((delta: -1 | 1) => {
+    if (navIdx < 0) return
+    const nextIdx = navIdx + delta
+    if (nextIdx >= 0 && nextIdx < navIds.length) {
+      replace({ name: 'entry', id: navIds[nextIdx]!, ids: navIds })
+    }
+  }, [navIdx, navIds, replace])
+
+  useEffect(() => {
+    if (editing || dialog) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') go(1)
+      else if (e.key === 'ArrowLeft') go(-1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, dialog, go])
 
   const load = useCallback(async () => {
     const e = await db.getEntry(id)
@@ -70,7 +91,8 @@ export function EntryScreen({ id }: { id: string }) {
   const createRevision = run(async () => {
     const src: SourceInfo = { ...source, confidence: 'user', edited_fields: [...new Set([...source.edited_fields, 'edited_after_creation'])] }
     const rev = await db.reviseEntry(entry.id, { ...next!, source_json: JSON.stringify(src) })
-    await reload(); setEditing(null); toast(t('entry.revisionCreated')); replace({ name: 'entry', id: rev.id })
+    await reload(); setEditing(null); toast(t('entry.revisionCreated'))
+    replace({ name: 'entry', id: rev.id, ids: navIds.map((x) => (x === entry.id ? rev.id : x)) })
   })
   const del = run(async () => {
     const r = await db.deleteEntry(entry.id)
@@ -98,16 +120,46 @@ export function EntryScreen({ id }: { id: string }) {
     </>
   )
 
+  const onSwipeStart = (e: PointerEvent<HTMLElement>) => {
+    if (dialog || (e.target as Element)?.closest('[data-drawing="true"], button, input, textarea, select')) {
+      swipeStart.current = null
+      return
+    }
+    swipeStart.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+  }
+  const onSwipeEnd = (e: PointerEvent<HTMLElement>) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || start.id !== e.pointerId) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      go(dx < 0 ? 1 : -1)
+    }
+  }
+
   return (
     <>
-      <TopBar title={<span className="visually-hidden">{t('entry.titleOf', { word: entry.simplified })}</span>} onBack={back} actions={<>
-        <button className="icon-btn" aria-label={t('entry.info')} onClick={() => setDialog('info')}><Icon name="info" /></button>
-        {!archived && <>
-          <button className="icon-btn" aria-label={t('common.edit')} onClick={startEdit}><Icon name="edit" /></button>
-          <button className="icon-btn" aria-label={t('common.delete')} onClick={() => setDialog('delete')}><Icon name="delete" /></button>
+      <TopBar
+        title={<>
+          <span className="visually-hidden">{t('entry.titleOf', { word: entry.simplified })}</span>
+          {navIdx >= 0 && navIds.length > 1 && <span className="label-l on-variant tnum">{navIdx + 1} / {navIds.length}</span>}
         </>}
-      </>} />
-      <main className="page no-nav screen-enter entry-page">
+        onBack={back}
+        actions={<>
+          <button className="icon-btn" aria-label={t('entry.info')} onClick={() => setDialog('info')}><Icon name="info" /></button>
+          {!archived && <>
+            <button className="icon-btn" aria-label={t('common.edit')} onClick={startEdit}><Icon name="edit" /></button>
+            <button className="icon-btn" aria-label={t('common.delete')} onClick={() => setDialog('delete')}><Icon name="delete" /></button>
+          </>}
+        </>}
+      />
+      <main
+        className="page no-nav screen-enter entry-page"
+        onPointerDown={onSwipeStart}
+        onPointerUp={onSwipeEnd}
+        onPointerCancel={() => { swipeStart.current = null }}
+      >
         {archived && <p className="note body-m"><Icon name="info" size={20} />{t('entry.archivedNote')}</p>}
         <section className="word-hero">
           <span className="hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 64 : [...entry.simplified].length === 3 ? 52 : 42 }}>{entry.simplified}</span>

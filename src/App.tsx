@@ -34,7 +34,7 @@ function Shell() {
         {route.name === 'notebook' && <NotebookScreen />}
         {route.name === 'add' && <AddEntryScreen initialWord={route.word} />}
         {route.name === 'import' && <ImportScreen />}
-        {route.name === 'entry' && <EntryScreen id={route.id} />}
+        {route.name === 'entry' && <EntryScreen id={route.id} ids={route.ids} />}
         {route.name === 'review' && <ReviewScreen />}
         {route.name === 'settings' && <SettingsScreen />}
         {route.name === 'licenses' && <LicensesScreen />}

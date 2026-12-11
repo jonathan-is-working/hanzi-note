@@ -48,7 +48,7 @@ export function NotebookScreen() {
         <ul className="list entries">
           {list.map((e) => (
             <li key={e.id}>
-              <button className="item two entry-row" onClick={() => push({ name: 'entry', id: e.id })}>
+              <button className="item two entry-row" onClick={() => push({ name: 'entry', id: e.id, ids: list.map((x) => x.id) })}>
                 <span className="hz hz-m" lang="zh-CN" translate="no">{e.simplified}</span>
                 <span className="grow">
                   <span className="body-l">{toMarked(e.pinyin_canonical, ' ')}</span>
