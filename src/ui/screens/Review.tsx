@@ -4,11 +4,11 @@ import { speak } from '../../adapters/tts'
 import { getVoiceName, grade, homophones, loadSnapshot, type Snapshot } from '../../app/services'
 import type { EntryRevisionRow } from '../../domain/backup'
 import { toMarked } from '../../domain/pinyin'
-import { allowedGrades, type Grade, type QueueItem, type Skill } from '../../domain/reviewPolicy'
+import { type Grade, type QueueItem, type Skill } from '../../domain/reviewPolicy'
 import * as R from '../../domain/strokeRecorder'
 import { AudioButton } from '../components/AudioButton'
 import { GradeBar } from '../components/GradeBar'
-import { StrokeTrainer } from '../components/StrokeTrainer'
+import { StrokeLoop } from '../components/StrokeTrainer'
 import { StylusToggle, WritingCanvas } from '../components/WritingCanvas'
 import { Dialog, Progress } from '../m3/components'
 import { Icon } from '../m3/Icon'
@@ -27,7 +27,6 @@ interface ExerciseProps {
   snap: Snapshot
   voiceName: string | null
   busy: boolean
-  committed: boolean
   onStarted: () => void
   onGrade: (o: Outcome) => void
   onNext: () => void
@@ -69,7 +68,7 @@ export function ReviewScreen() {
       await grade({ eventId: eventId.current, sessionId: sessionId.current, entry, skill: item.skill, ...o })
       setResults((r) => [...r, o.grade]); setCommitted(true); setLastGrade(o.grade)
       // After Again: free retry on the same card (no SRS side effect).
-      if (item.skill !== 'writing' && o.grade !== 'again') next()
+      if (o.grade !== 'again') next()
     } catch (e) {
       setError(t('review.saveFailed', { error: String((e as Error).message ?? e) }))
     } finally { setBusy(false) }
@@ -96,7 +95,7 @@ export function ReviewScreen() {
   }
   if (!entry || !item) return <main className="page no-nav"><p className="error-box body-m">{t('review.notFound')}</p></main>
 
-  const props: ExerciseProps = { entry, item, snap, voiceName, busy, committed, onStarted: () => setStarted(true), onGrade: (o) => void commit(o), onNext: next }
+  const props: ExerciseProps = { entry, item, snap, voiceName, busy, onStarted: () => setStarted(true), onGrade: (o) => void commit(o), onNext: next }
   return (
     <>
       <header className="topbar">
@@ -128,67 +127,45 @@ export function ReviewScreen() {
 }
 
 function Meaning({ e }: { e: EntryRevisionRow }) {
-  // Meaning in the interface language first; the other one only as a fallback.
   return <span className="body-l" style={{ maxWidth: '40ch' }}>{meaningOf(e, true)}</span>
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return <label className="check-row body-l"><input type="checkbox" name={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
-}
-
-/** FR-REV-01: form → meaning + reading, reveal then self-report. */
+/** Form → meaning + reading, reveal then direct 4-label FSRS grade. */
 function ReadingExercise({ entry, snap, voiceName, busy, onStarted, onGrade }: ExerciseProps) {
   const [revealed, setRevealed] = useState(false)
-  const [early, setEarly] = useState(false)
-  const [meaningOk, setMeaningOk] = useState(false)
-  const [readingOk, setReadingOk] = useState(false)
-  const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
+  const reveal = () => { setRevealed(true); onStarted() }
   return (
     <div className="exercise">
       <div className="exercise-body">
         {!revealed ? (
           <div className="prompt-hz hz-hero" lang="zh-CN" translate="no" style={{ fontSize: [...entry.simplified].length <= 2 ? 96 : 64 }}>{entry.simplified}</div>
         ) : (
-          <>
-            <div className="answer-box">
-              <span className="hz-l" lang="zh-CN" translate="no">{entry.simplified}</span>
-              <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
-              <Meaning e={entry} />
-              <div className="audio-row"><AudioButton text={entry.simplified} voiceName={voiceName} status={snap.audio.get(entry.id) ?? 'unverified'} /></div>
-            </div>
-            {!early && (
-              <div className="card check-card">
-                <Check label={t('review.checkMeaning')} checked={meaningOk} onChange={setMeaningOk} />
-                <Check label={t('review.checkReading')} checked={readingOk} onChange={setReadingOk} />
-              </div>
-            )}
-          </>
+          <div className="answer-box">
+            <span className="visually-hidden" lang="zh-CN" translate="no">{entry.simplified}</span>
+            <StrokeLoop text={entry.simplified} />
+            <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
+            <Meaning e={entry} />
+            <div className="audio-row"><AudioButton text={entry.simplified} voiceName={voiceName} status={snap.audio.get(entry.id) ?? 'unverified'} /></div>
+          </div>
         )}
       </div>
       <div className="session-dock">
         {!revealed ? (
-          <div className="btn-group">
-            <button className="btn outlined m" onClick={() => reveal(true)}>{t('review.dontKnow')}</button>
-            <button className="btn filled m" onClick={() => reveal(false)}><Icon name="visibility" />{t('common.reveal')}</button>
-          </div>
+          <button className="btn filled m block" onClick={reveal}><Icon name="visibility" />{t('common.reveal')}</button>
         ) : (
-          <GradeBar busy={busy} allowed={allowedGrades({ skill: 'reading', solutionRevealedEarly: early, recallCorrect: meaningOk && readingOk })}
-            onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: 'reading_recall' })} />
+          <GradeBar busy={busy} onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: false, autonomyDeclared: g !== 'again', exerciseType: 'reading_recall' })} />
         )}
       </div>
     </div>
   )
 }
 
-/** FR-REV-02: audio only, no text before reveal; homophones explicitly accepted. */
+/** Audio only, reveal then direct 4-label FSRS grade; homophones listed. */
 function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, onNext }: ExerciseProps) {
   const [revealed, setRevealed] = useState(false)
-  const [early, setEarly] = useState(false)
-  const [ok, setOk] = useState(false)
   const [audioErr, setAudioErr] = useState<string | null>(null)
   const verified = snap.audio.get(entry.id) === 'verified'
   const homos = homophones(snap.entries, entry)
-  // A voice advertised as offline may lack its data → fails without network.
   const play = () => { speak(entry.simplified, voiceName).then(() => setAudioErr(null), () => setAudioErr(t('review.audioError'))) }
   useEffect(() => { if (verified) play() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!verified) return (
@@ -201,7 +178,7 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
       </div>
     </div>
   )
-  const reveal = (isEarly: boolean) => { setEarly(isEarly); setRevealed(true); onStarted() }
+  const reveal = () => { setRevealed(true); onStarted() }
   return (
     <div className="exercise">
       <div className="exercise-body">
@@ -210,46 +187,35 @@ function ListeningExercise({ entry, snap, voiceName, busy, onStarted, onGrade, o
             <button className="btn tonal l" onClick={play}><Icon name="volume_up" />{t('review.replay')}</button>
           </div>
         ) : (
-          <>
-            <div className="answer-box">
-              <span className="hz-l" lang="zh-CN" translate="no">{entry.simplified}</span>
-              <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
-              <Meaning e={entry} />
-              {homos.length > 0 && <p className="body-s on-variant" style={{ margin: '4px 0 0' }}>{t('review.homophones', { list: homos.map((h) => `${h.simplified} (${meaningOf(h) ?? '?'})`).join('; ') })}</p>}
-              <div className="audio-row"><button className="btn tonal s" onClick={play}><Icon name="volume_up" />{t('review.replay')}</button></div>
-            </div>
-            {!early && <div className="card check-card"><Check label={t(homos.length ? 'review.checkListeningHomo' : 'review.checkListening')} checked={ok} onChange={setOk} /></div>}
-          </>
+          <div className="answer-box">
+            <span className="visually-hidden" lang="zh-CN" translate="no">{entry.simplified}</span>
+            <StrokeLoop text={entry.simplified} />
+            <span className="headline-s">{toMarked(entry.pinyin_canonical, ' ')}</span>
+            <Meaning e={entry} />
+            {homos.length > 0 && <p className="body-s on-variant" style={{ margin: '4px 0 0' }}>{t('review.homophones', { list: homos.map((h) => `${h.simplified} (${meaningOf(h) ?? '?'})`).join('; ') })}</p>}
+            <div className="audio-row"><button className="btn tonal s" onClick={play}><Icon name="volume_up" />{t('review.replay')}</button></div>
+          </div>
         )}
         {audioErr && <p className="error-box body-m" role="alert" style={{ margin: 0 }}>{audioErr}</p>}
       </div>
       <div className="session-dock">
         {!revealed ? (
-          <div className="btn-group">
-            <button className="btn outlined m" onClick={() => reveal(true)}>{t('review.didntGetIt')}</button>
-            <button className="btn filled m" onClick={() => reveal(false)}><Icon name="visibility" />{t('common.reveal')}</button>
-          </div>
+          <button className="btn filled m block" onClick={reveal}><Icon name="visibility" />{t('common.reveal')}</button>
         ) : (
-          <GradeBar busy={busy} allowed={allowedGrades({ skill: 'listening', solutionRevealedEarly: early, recallCorrect: ok })}
-            onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: 'listening_recall' })} />
+          <GradeBar busy={busy} onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: false, autonomyDeclared: g !== 'again', exerciseType: 'listening_recall' })} />
         )}
       </div>
     </div>
   )
 }
 
-/**
- * FR-WRITE-01/02/03: pinyin + meaning, no hanzi or hint; "Done" freezes the drawing;
- * answer shown next to it; grid; guided practice only AFTER grading.
- */
-function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }: ExerciseProps) {
+/** Pinyin + meaning → free-hand drawing → reveal with looping stroke animation → direct 4-label FSRS grade. */
+function WritingExercise({ entry, busy, onStarted, onGrade }: ExerciseProps) {
   const zones = Math.max(1, [...entry.simplified].length)
   const [rec, setRec] = useState(R.emptyRecorder)
-  const [early, setEarly] = useState(false)
-  const [crit, setCrit] = useState({ allPresent: false, shapeOk: false, noHint: true, orderOk: false })
-  const [train, setTrain] = useState(false)
-  const set = (k: keyof typeof crit) => (v: boolean) => setCrit((c) => ({ ...c, [k]: v }))
   useEffect(() => { if (rec.strokes.length) onStarted() }, [rec.strokes.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reveal = () => { setRec(R.lock); onStarted() }
 
   return (
     <div className="exercise">
@@ -266,7 +232,10 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
           </div>
           {rec.locked && (
             <div className="compare-item">
-              <div className="target" lang="zh-CN" translate="no">{entry.simplified}</div>
+              <div className="answer-box compact-box">
+                <span className="visually-hidden" lang="zh-CN" translate="no">{entry.simplified}</span>
+                <StrokeLoop text={entry.simplified} />
+              </div>
               <p className="caption body-s" style={{ margin: '4px 0 0' }}>{t('review.expected')}</p>
             </div>
           )}
@@ -278,33 +247,12 @@ function WritingExercise({ entry, busy, committed, onStarted, onGrade, onNext }:
             <StylusToggle />
           </div>
         )}
-        {rec.locked && !committed && !early && (
-          <div className="card check-card check-grid">
-            <Check label={t('review.critAll')} checked={crit.allPresent} onChange={set('allPresent')} />
-            <Check label={t('review.critShape')} checked={crit.shapeOk} onChange={set('shapeOk')} />
-            <Check label={t('review.critNoHint')} checked={crit.noHint} onChange={set('noHint')} />
-            <Check label={t('review.critOrder')} checked={crit.orderOk} onChange={set('orderOk')} />
-          </div>
-        )}
-        {committed && (
-          <>
-            <p className="body-m on-variant" style={{ margin: 0, textAlign: 'center' }}>{t('review.saved')}</p>
-            {train ? <div className="card compact-card"><StrokeTrainer text={entry.simplified} compact onPracticeComplete={(ch, m) => void db.recordPractice(entry.id, ch, m)} /></div>
-              : <button className="btn tonal s" style={{ alignSelf: 'center' }} onClick={() => setTrain(true)}><Icon name="gesture" />{t('review.practiceStrokes')}</button>}
-          </>
-        )}
       </div>
       <div className="session-dock">
         {!rec.locked ? (
-          <div className="btn-group">
-            <button className="btn text s" onClick={() => { setEarly(true); setRec(R.lock); onStarted() }}>{t('review.showAnswer')}</button>
-            <button className="btn filled m" disabled={!rec.strokes.length} onClick={() => setRec(R.lock)}><Icon name="check" />{t('review.finished')}</button>
-          </div>
-        ) : !committed ? (
-          <GradeBar busy={busy} allowed={allowedGrades({ skill: 'writing', solutionRevealedEarly: early, writing: crit })}
-            onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: early, autonomyDeclared: !early && g !== 'again', exerciseType: crit.orderOk ? 'writing_free_recall_order_self_checked' : 'writing_free_recall' })} />
+          <button className="btn filled m block" onClick={reveal}><Icon name="visibility" />{t('common.reveal')}</button>
         ) : (
-          <button className="btn filled m block" onClick={onNext}>{t('common.next')}</button>
+          <GradeBar busy={busy} onGrade={(g) => onGrade({ grade: g, solutionRevealedEarly: rec.strokes.length === 0, autonomyDeclared: g !== 'again', exerciseType: 'writing_free_recall' })} />
         )}
       </div>
     </div>
