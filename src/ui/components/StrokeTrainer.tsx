@@ -7,13 +7,33 @@ import { notifyPenActivity, shouldRejectTouch } from '../palmRejection'
 import { StylusToggle } from './WritingCanvas'
 
 /**
- * Strokes: Animation (order and direction), Guided (outline shown, hint after 2 misses),
- * Free (no model: the finger/stylus stroke stays, a wrong stroke is removed).
+ * Strokes: Animation (order and direction, looping, active stroke in red → ink),
+ * Guided (outline shown, hint after 2 misses), Free (no model: the stroke stays, a wrong stroke is removed).
  * In both quizzes a rejected stroke never advances. No SRS grade.
  */
 export const GUIDED_LENIENCY = 1.0
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined
+const activeStrokeColor = () => (document.documentElement.dataset.theme === 'dark' ? '#ff5252' : '#d32f2f')
+const pause = (ms: number) => new Promise<void>((res) => { setTimeout(res, ms) })
 type Mode = 'animate' | 'guided' | 'free'
+
+async function animateWriterStrokes(w: HanziWriter, hostEl: HTMLElement, delayMs: number, isCancelled: () => boolean) {
+  const paths = hostEl.querySelectorAll<SVGPathElement>('svg > g > g:nth-of-type(2) path')
+  const red = activeStrokeColor()
+  for (let i = 0; i < paths.length; i++) {
+    if (isCancelled()) return
+    const path = paths[i]
+    if (path) {
+      path.style.transition = 'stroke 150ms ease'
+      path.style.stroke = red
+    }
+    await w.animateStroke(i)
+    if (isCancelled()) return
+    await pause(delayMs)
+    if (isCancelled()) return
+    if (path) path.style.stroke = ''
+  }
+}
 
 export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate', compact = false }: {
   text: string
@@ -130,6 +150,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     setStatus('')
     if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
     let cancelled = false
+    const isCancelled = () => cancelled
     const maxDim = compact ? Math.min(220, Math.floor(window.innerHeight * 0.3)) : 280
     const size = Math.max(150, Math.min(maxDim, window.innerWidth - 80))
     const w = HanziWriter.create(el, ch, {
@@ -140,25 +161,13 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       strokeAnimationSpeed: 1, delayBetweenStrokes: 250, drawingWidth: compact ? 24 : 28,
     })
     if (mode === 'animate') {
-      const dark = document.documentElement.dataset.theme === 'dark'
-      const activeStrokeColor = dark ? '#ff5252' : '#d32f2f'
-      const pause = (ms: number) => new Promise<void>((res) => { setTimeout(res, ms) })
       void (async () => {
-        await w.hideCharacter({ duration: 0 })
-        if (cancelled) return
-        const paths = el.querySelectorAll<SVGPathElement>('svg > g > g:nth-of-type(2) path')
-        for (let i = 0; i < paths.length; i++) {
+        while (!cancelled) {
+          await w.hideCharacter({ duration: 0 })
           if (cancelled) return
-          const path = paths[i]
-          if (path) {
-            path.style.transition = 'stroke 150ms ease'
-            path.style.stroke = activeStrokeColor
-          }
-          await w.animateStroke(i)
+          await animateWriterStrokes(w, el, 250, isCancelled)
           if (cancelled) return
-          await pause(250)
-          if (cancelled) return
-          if (path) path.style.stroke = ''
+          await pause(900)
         }
       })()
     } else {
@@ -185,7 +194,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
         <button aria-pressed={mode === 'guided'} onClick={() => pick('guided')}>{t('strokes.guided')}</button>
         <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>{t('strokes.free')}</button>
       </div>
-      <div ref={host} className="writer" />
+      <div ref={host} className="writer" data-drawing={mode !== 'animate' ? 'true' : undefined} />
       <div className="row-wrap" style={{ justifyContent: 'center', minHeight: 40 }}>
         {status && <span className="body-m on-variant" role="status">{status}</span>}
         <button className="btn text s" onClick={() => setRun((r) => r + 1)}><Icon name="replay" />{t('strokes.restart')}</button>
@@ -193,4 +202,73 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       </div>
     </div>
   )
+}
+
+/**
+ * Compact looping stroke-order animation for revealed cards (infinite mode & review).
+ * Renders all Han characters of a word side-by-side and animates each stroke in red → ink in a loop.
+ */
+export function StrokeLoop({ text }: { text: string }) {
+  const chars = [...text].filter((c) => c.trim().length > 0)
+  const [ready, setReady] = useState(false)
+  const host = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { void loadStrokeIndex().then(() => setReady(true)) }, [])
+
+  useEffect(() => {
+    const el = host.current
+    if (!el || !ready || !chars.length) return
+    el.innerHTML = ''
+    let cancelled = false
+    const isCancelled = () => cancelled
+
+    const n = chars.length
+    const maxW = Math.max(160, Math.min(440, window.innerWidth - 72))
+    const boxSize = Math.max(64, Math.min(n === 1 ? 128 : n === 2 ? 104 : n === 3 ? 88 : 74, Math.floor((maxW - (n - 1) * 8) / n)))
+
+    const items: Array<{ w: HanziWriter; box: HTMLDivElement }> = []
+    for (const c of chars) {
+      const box = document.createElement('div')
+      box.className = 'stroke-loop-box'
+      box.style.width = `${boxSize}px`
+      box.style.height = `${boxSize}px`
+      el.appendChild(box)
+      if (!/\p{Script=Han}/u.test(c) || !hasStrokeData(c)) {
+        const span = document.createElement('span')
+        span.className = 'hz-l'
+        span.lang = 'zh-CN'
+        span.translate = false
+        span.textContent = c
+        box.appendChild(span)
+        continue
+      }
+      const w = HanziWriter.create(box, c, {
+        width: boxSize, height: boxSize, padding: 6, charDataLoader: loadCharData,
+        strokeColor: css('--md-sys-color-on-surface'), outlineColor: css('--md-sys-color-outline-variant'),
+        radicalColor: null, showCharacter: false, showOutline: true, strokeAnimationSpeed: 1.15,
+      })
+      items.push({ w, box })
+    }
+
+    if (items.length) {
+      void (async () => {
+        while (!cancelled) {
+          await Promise.all(items.map(({ w }) => w.hideCharacter({ duration: 0 })))
+          if (cancelled) return
+          for (const { w, box } of items) {
+            if (cancelled) return
+            await animateWriterStrokes(w, box, 180, isCancelled)
+            if (cancelled) return
+            if (items.length > 1) await pause(200)
+          }
+          if (cancelled) return
+          await pause(900)
+        }
+      })()
+    }
+    return () => { cancelled = true; el.innerHTML = '' }
+  }, [text, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!chars.length) return null
+  return <div ref={host} className="stroke-loop" aria-hidden="true" />
 }

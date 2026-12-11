@@ -9,7 +9,7 @@ import * as R from '../../domain/strokeRecorder'
 import { availableModes, MODES, pickNext, RANDOM_MODE, type Face, type Pick, type TrainingMode, type TrainingWord } from '../../domain/training'
 import { meaningOf, t } from '../../i18n'
 import { AudioButton } from '../components/AudioButton'
-import { StrokeTrainer } from '../components/StrokeTrainer'
+import { StrokeLoop, StrokeTrainer } from '../components/StrokeTrainer'
 import { StylusToggle, WritingCanvas } from '../components/WritingCanvas'
 import { countThemes, Progress, ThemeSelect, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
@@ -98,7 +98,8 @@ export function PracticeCard({ word, from, to, voiceName, onResult, dockExtra }:
 
   const answerCard = (
     <div className="answer-box">
-      <span className="hz-l" lang="zh-CN" translate="no">{word.simplified}</span>
+      <span className="visually-hidden" lang="zh-CN" translate="no">{word.simplified}</span>
+      {!showStrokes && <StrokeLoop text={word.simplified} />}
       {word.traditional && word.traditional !== word.simplified && <span className="body-s on-variant" lang="zh-TW" translate="no">{word.traditional}</span>}
       <span className="headline-s">{toMarked(word.pinyin_canonical, ' ')}</span>
       <span className="body-l">{meaningOf(word)}</span>
