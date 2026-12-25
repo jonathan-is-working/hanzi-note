@@ -31,7 +31,7 @@ node scripts/e2e/acceptance.mjs
   - Free training, guided stroke tracing, and post-*Again* retries never mutate `skill_state`.
 - **Keep English and French in sync.** Any UI copy added to `src/i18n/en.ts` must also be added to `src/i18n/fr.ts` (enforced by the i18n unit tests).
 - **Exact dependencies and verifiable data.** Keep dependencies pinned (`save-exact`) and update `data/sources/SHA256SUMS` whenever dictionary snapshots change.
-- **Keep `README.md` accurate** when commands, scripts, or project layout change.
+- **Keep `README.md` and `docs/` accurate** when commands, scripts, or project layout change.
 
 ## Reporting bugs
 
