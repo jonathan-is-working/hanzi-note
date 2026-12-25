@@ -3,74 +3,43 @@
 # 汉 HanziNote
 
 **An offline Mandarin review notebook for Android: reading, listening, and writing from memory.**
-_No account, no server, no telemetry. Independent FSRS-7 scheduling for every skill._
 
-[![CI](https://img.shields.io/github/actions/workflow/status/jonathan-is-working/hanzi-note/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/jonathan-is-working/hanzi-note/actions/workflows/ci.yml)
-[![Android](https://img.shields.io/badge/Android-7%2B%20·%20target%2016-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#-quick-start)
-[![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?style=for-the-badge&logo=capacitor&logoColor=white)](https://capacitorjs.com/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue?style=for-the-badge)](#-license)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=for-the-badge)](CONTRIBUTING.md)
+[![CI](https://github.com/jonathan-is-working/hanzi-note/actions/workflows/ci.yml/badge.svg)](https://github.com/jonathan-is-working/hanzi-note/actions/workflows/ci.yml)
+[![Android 7+](https://img.shields.io/badge/Android-7%2B-3ddc84)](#install)
+[![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#license)
 
-<p align="center">
-  <a href="#-preview">Preview</a> •
-  <a href="#-features">Features</a> •
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-importing-words">JSON Import</a> •
-  <a href="#%EF%B8%8F-commands">Commands</a> •
-  <a href="#-contributing">Contributing</a> •
-  <a href="#-license">License</a>
-</p>
+Keep the words you are learning on your phone and practise them in English or French.
+No account, no server, no telemetry.
+
+<img src="assets/screenshots/today-light.png" alt="Today screen with reviews due and progress, light theme" width="240"> <img src="assets/screenshots/strokes-light.png" alt="Stroke order animation for a character" width="240"> <img src="assets/screenshots/review-writing-dark.png" alt="Writing a word from memory, dark theme" width="240">
 
 </div>
 
----
+## Features
 
-## 🖼️ Preview
+- **Each skill gets its own schedule.** FSRS-7 tracks reading, listening and writing separately for every word, so a word you can read but not write comes back for writing.
+- **Draw it until your hand knows it.** Watch the stroke order animation, trace it with guidance or draw freely, and run free practice by theme.
+- **Type one thing, get the rest.** Give hanzi, pinyin or a meaning, and the bundled dictionaries propose the missing English and French.
+- **Your notebook works without a connection.** Words stay on the phone, with JSON export and restore, a 12-week activity heatmap, and light and dark themes.
 
-<div align="center">
+## Install
 
-| Today (Light) | Notebook (Light) | Stroke Order (Light) |
-| :---: | :---: | :---: |
-| <img src="assets/screenshots/today-light.png" alt="Today screen in light theme" width="240" /> | <img src="assets/screenshots/notebook-light.png" alt="Notebook screen with theme filters" width="240" /> | <img src="assets/screenshots/strokes-light.png" alt="Stroke order animation with Hanzi Writer" width="240" /> |
-
-| Dashboard & Heatmap (Dark) | Word Entry (Dark) | Writing from Memory (Dark) |
-| :---: | :---: | :---: |
-| <img src="assets/screenshots/dashboard-dark.png" alt="Dashboard and 12-week heatmap in dark theme" width="240" /> | <img src="assets/screenshots/entry-dark.png" alt="Word entry with per-skill FSRS states" width="240" /> | <img src="assets/screenshots/review-writing-dark.png" alt="Writing from memory canvas in dark theme" width="240" /> |
-
-</div>
-
----
-
-## ✨ Features
-
-- **Read, listen & write** - Review Mandarin words by reading, offline audio listening, and drawing from memory.
-- **Smart spaced repetition** - Schedules each word and skill independently so you review right before forgetting.
-- **Stroke order practice** - Follow guided stroke animations or run free practice drills by topic.
-- **Built-in dictionaries & stats** - Auto-fills English and French meanings, imports word lists, and tracks progress on a 12-week heatmap.
-- **Fully offline** - Stores everything on your phone with JSON backup/restore and light/dark themes.
-
----
-
-## 🚀 Quick Start
-
-**Prerequisites:** Node.js ≥ 24, JDK 21, and Android SDK (platform 36 via `ANDROID_HOME` or `~/Android/Sdk`).
+You need Node.js 24 or later, JDK 21, the Android SDK with platform 36 (in `ANDROID_HOME` or `~/Android/Sdk`), and `adb` on your `PATH`. The app runs on Android 7 or later.
 
 ```sh
 git clone https://github.com/jonathan-is-working/hanzi-note.git
 cd hanzi-note
 npm ci
-scripts/android-debug.sh   # build and install debug APK on a connected device/emulator
+scripts/android-debug.sh
 ```
 
-For signed releases, keep your keystore outside the repo at `~/.hanzinote/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), run `scripts/android-release.sh`, and publish via `scripts/publish-release.sh`. Published APKs can be tracked on Android with [Obtainium](https://github.com/ImranR98/Obtainium).
+The script builds a debug APK, installs it on the connected device or emulator, and launches it.
 
----
+For a signed release, keep your keystore outside the repository and describe it in `~/.hanzinote/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Run `scripts/android-release.sh`, then publish with `scripts/publish-release.sh`, which pushes a tag and creates a GitHub release. [Obtainium](https://github.com/ImranR98/Obtainium) can track published APKs on Android.
 
-## 📥 Importing Words
+## Import your word list
 
-From **Notebook → Import a list**, paste a plain-text list (one word per line) or a themed JSON document:
+In **Notebook**, choose **Import a list**, then paste plain text (one word per line) or a themed JSON document:
 
 ```json
 {
@@ -86,37 +55,37 @@ From **Notebook → Import a list**, paste a plain-text list (one word per line)
 }
 ```
 
-Any single field (`hanzi`, `pinyin`, or English/French `translation`) is enough - the bundled dictionaries fill in the rest. A bare JSON array of strings or objects is also accepted.
+One field is enough for each word (`hanzi`, `pinyin`, or an English or French `translation`); the bundled dictionaries fill in the rest. A bare JSON array of strings or objects also works.
 
----
+## More screens
 
-## ⌨️ Commands
+| Notebook | Word entry | Dashboard |
+| :---: | :---: | :---: |
+| <img src="assets/screenshots/notebook-light.png" alt="Notebook list with theme filters" width="220"> | <img src="assets/screenshots/entry-dark.png" alt="Word entry with a review state per skill" width="220"> | <img src="assets/screenshots/dashboard-dark.png" alt="Skill progress and 12-week activity heatmap" width="220"> |
 
-| Command | Description |
+## Commands
+
+| Command | What it does |
 | :--- | :--- |
-| `npm ci` | Install exact dependencies |
-| `npm run lint` | Run static analysis (`oxlint`) |
-| `npm test` | Run unit tests (`vitest`) |
-| `npm run build` | Generate dictionary/stroke data, typecheck, and build web bundle |
-| `scripts/android-debug.sh` | Build and install debug APK via `adb` |
-| `scripts/android-release.sh` | Build signed release APK + SHA-256 in `release/` |
-| `scripts/publish-release.sh` | Tag `v<version>` and publish GitHub release (Obtainium) |
-| `VITE_E2E=1 scripts/android-debug.sh && node scripts/e2e/acceptance.mjs` | Run Android E2E acceptance suite (wipes app data) |
-| `node scripts/e2e/screenshots.mjs <dir>` | Capture light/dark screenshots on Android |
+| `npm ci` | Install the exact dependencies |
+| `npm run lint` | Run `oxlint` |
+| `npm test` | Run the unit tests (`vitest`) |
+| `npm run build` | Generate dictionary and stroke data, typecheck, build the web bundle |
+| `scripts/android-debug.sh` | Build, install and launch the debug APK |
+| `scripts/android-release.sh` | Test, then build a signed APK in `release/` and print its SHA-256 (needs build-tools 36.1.0) |
+| `scripts/publish-release.sh` | Tag `v<version>` and publish the GitHub release |
+| `VITE_E2E=1 scripts/android-debug.sh && node scripts/e2e/acceptance.mjs` | Run the Android end-to-end suite (wipes app data) |
+| `node scripts/e2e/screenshots.mjs <DIR>` | Capture light and dark screenshots from an end-to-end build |
 
----
+## Contributing
 
-## 🤝 Contributing
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the local checks and guidelines.
 
-Issues and pull requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and guidelines.
+## License
 
----
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 
-## 📜 License
-
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
-
-Third-party data keeps its original license (attributions are also shown in **Settings → Sources and licenses**):
+Third-party data keeps its original license. The app shows the attributions in **Settings**, under **Sources and licenses**.
 
 | Data | License |
 | :--- | :--- |
@@ -125,7 +94,3 @@ Third-party data keeps its original license (attributions are also shown in **Se
 | [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) | Arphic Public License |
 | [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex) | SIL OFL 1.1 |
 | [Material Symbols](https://github.com/google/material-design-icons) | Apache 2.0 |
-
-<div align="center">
-  <sub>Offline Mandarin notebook for Android - English and French.</sub>
-</div>
