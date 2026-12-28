@@ -10,6 +10,7 @@
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Backup, EntryRevisionRow, ReviewEventRow, SkillStateRow } from '../domain/backup'
 import type { AudioQualificationRow } from '../domain/audio'
+import { planMerge } from '../domain/merge'
 import { t } from '../i18n'
 import * as F from '../domain/fsrs'
 
@@ -228,6 +229,19 @@ export const deleteEntry = exclusive(async (revId: string): Promise<'archived' |
   return 'deleted'
 })
 
+/** Deletes every word of the given themes in ONE transaction (same archive / hard delete rule as deleteEntry). */
+export const deleteThemes = exclusive(async (themes: string[]) => {
+  if (!themes.length) return
+  const db = await openDb()
+  const target = `archived_at_utc IS NULL AND theme IN (${themes.map(() => '?').join(', ')})`
+  const history = ['review_event', 'practice_event', 'training_event', 'audio_qualification'].map((x) => `SELECT entry_revision_id FROM ${x}`).join(' UNION ')
+  await db.executeTransaction([
+    { statement: `UPDATE entry_revision SET archived_at_utc = ? WHERE ${target} AND id IN (${history})`, values: [new Date().toISOString(), ...themes] },
+    { statement: `DELETE FROM skill_state WHERE entry_revision_id IN (SELECT id FROM entry_revision WHERE ${target})`, values: themes },
+    { statement: `DELETE FROM entry_revision WHERE ${target}`, values: themes },
+  ])
+})
+
 // ---------------------------------------------------------------- SRS
 
 export async function listStates(): Promise<SkillStateRow[]> {
@@ -371,6 +385,30 @@ export const replaceAllWith = exclusive(async (b: Backup) => {
     ...(b.training_events ?? []).map((t) => insertTask('training_event', t)),
     ...b.settings.map((s) => insertTask('app_setting', s)),
   ])
+})
+
+/**
+ * Additive restore: adds the words of a backup that the notebook lacks, with
+ * their progress, in ONE transaction. Current words and settings are untouched.
+ */
+export const mergeWith = exclusive(async (b: Backup): Promise<number> => {
+  const db = await openDb()
+  const current = ((await db.query('SELECT * FROM entry_revision')).values ?? []) as EntryRevisionRow[]
+  const plan = planMerge(current, b.entry_revisions)
+  const ids = new Set(plan.insert.map((r) => r.id))
+  const mine = <T extends { entry_revision_id: string }>(rows: T[]) => rows.filter((r) => ids.has(r.entry_revision_id))
+  const tasks = [
+    ...plan.revive.map((id) => ({ statement: 'UPDATE entry_revision SET archived_at_utc = NULL WHERE id = ?', values: [id] as unknown[] })),
+    ...b.scheduler_configs.map((c) => insertTask('scheduler_config', c, 'INSERT OR IGNORE')),
+    ...plan.insert.map((r) => insertTask('entry_revision', r)),
+    ...mine(b.skill_states).map((s) => insertTask('skill_state', s)),
+    ...mine(b.review_events).map((e) => insertTask('review_event', e)),
+    ...mine(b.audio_qualifications).map((a) => insertTask('audio_qualification', a)),
+    ...mine(b.practice_events).map((p) => insertTask('practice_event', p)),
+    ...mine(b.training_events ?? []).map((x) => insertTask('training_event', x)),
+  ]
+  if (tasks.length) await db.executeTransaction(tasks)
+  return plan.insert.length + plan.revive.length
 })
 
 // ---------------------------------------------------------------- free training (outside SRS)

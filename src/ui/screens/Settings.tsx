@@ -140,6 +140,16 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
     setPreview(null); setBusy(false)
   }
 
+  const merge = async () => {
+    if (!preview) return
+    setBusy(true)
+    try {
+      const n = await db.mergeWith(preview.backup)
+      await reload(); void refreshReminder().catch(() => undefined)
+      toast(t('import.saved', { n }))
+    } catch (e) { toast(t('backup.restoreFailed', { error: String((e as Error).message ?? e) })) } finally { setPreview(null); setBusy(false) }
+  }
+
   return (
     <section className="section" aria-labelledby="backup">
       <h2 id="backup" className="title-s on-variant">{t('backup.title')}</h2>
@@ -151,11 +161,11 @@ function BackupSection({ reload, toast, entries }: Props & { entries: number }) 
       </div>
       {errors.length > 0 && <div className="error-box body-m" role="alert">{t('backup.rejected')}<ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
       <Dialog open={!!preview} onClose={() => setPreview(null)} icon="download" title={preview?.blank ? t('backup.restoreTitle') : t('backup.replaceTitle')}
-        actions={<><button className="btn text s" onClick={() => setPreview(null)}>{t('common.cancel')}</button><button className={preview?.blank ? 'btn text s' : 'btn danger-text s'} disabled={busy} onClick={restore}>{preview?.blank ? t('backup.restoreAction') : t('backup.replaceAction')}</button></>}>
+        actions={<><button className="btn text s" onClick={() => setPreview(null)}>{t('common.cancel')}</button><button className={preview?.blank ? 'btn text s' : 'btn danger-text s'} disabled={busy} onClick={restore}>{preview?.blank ? t('backup.restoreAction') : t('backup.replaceAction')}</button>{!preview?.blank && <button className="btn text s" disabled={busy} onClick={merge}>{t('backup.mergeAction')}</button>}</>}>
         {preview && <>
           <p style={{ margin: '0 0 8px' }}><b>{preview.name ?? t('backup.file')}</b>{t('backup.exportedOn', { date: formatDateTime(new Date(preview.backup.exported_at_utc)) })}</p>
           <p style={{ margin: '0 0 8px' }}>{t('backup.counts', { words: preview.backup.entry_revisions.filter((r) => !r.archived_at_utc).length, reviews: preview.backup.review_events.length })}</p>
-          {!preview.blank && <p style={{ margin: 0 }}>{t('backup.replace1', { n: entries })}<b>{t('backup.replaceBold')}</b>{t('backup.replace2')}</p>}
+          {!preview.blank && <p style={{ margin: 0 }}>{t('backup.mergeBody')}{t('backup.replace1', { n: entries })}<b>{t('backup.replaceBold')}</b>{t('backup.replace2')}</p>}
         </>}
       </Dialog>
     </section>

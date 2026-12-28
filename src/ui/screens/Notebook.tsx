@@ -1,18 +1,33 @@
 import { useMemo, useState } from 'react'
+import { deleteThemes } from '../../adapters/db'
 import { now } from '../../app/clock'
 import { matches } from '../../domain/lexicon'
 import { toMarked } from '../../domain/pinyin'
 import { meaningOf, t } from '../../i18n'
-import { countThemes, ThemeSelect, TopBar } from '../m3/components'
+import { countThemes, Dialog, ThemeSelect, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
 /** FR-FLOW-03: browse and search by hanzi / pinyin / meaning. Primary action: extended FAB. */
 export function NotebookScreen() {
-  const { snap, push } = useApp()
+  const { snap, push, reload, toast } = useApp()
   const [q, setQ] = useState('')
   const [theme, setTheme] = useState<string | null>(null)
   const themes = useMemo(() => countThemes(snap?.entries ?? []), [snap])
+  // null = dialog closed; otherwise the ticked themes.
+  const [toDelete, setToDelete] = useState<Set<string> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const nDelete = themes.reduce((s, th) => s + (toDelete?.has(th.name) ? th.count : 0), 0)
+  const toggle = (name: string) => setToDelete((s) => { const n = new Set(s); if (!n.delete(name)) n.add(name); return n })
+  const removeThemes = async () => {
+    if (!toDelete?.size) return
+    setBusy(true)
+    try {
+      await deleteThemes([...toDelete])
+      if (theme && toDelete.has(theme)) setTheme(null)
+      await reload(); toast(t('notebook.themesDeleted', { n: nDelete })); setToDelete(null)
+    } catch (e) { toast(t('common.error', { error: String((e as Error).message ?? e) })) } finally { setBusy(false) }
+  }
   const list = useMemo(() => (snap?.entries ?? []).filter((e) => (!theme || e.theme === theme) && matches(e, q)), [snap, q, theme])
   const due = useMemo(() => {
     const t = now().getTime()
@@ -22,7 +37,8 @@ export function NotebookScreen() {
   return (
     <>
       <TopBar title={t('notebook.title')} large actions={
-        <button className="icon-btn" aria-label={t('action.importList')} onClick={() => push({ name: 'import' })}><Icon name="playlist_add" /></button>
+        <>{themes.length > 0 && <button className="icon-btn" aria-label={t('notebook.deleteThemes')} onClick={() => setToDelete(new Set())}><Icon name="delete" /></button>}
+        <button className="icon-btn" aria-label={t('action.importList')} onClick={() => push({ name: 'import' })}><Icon name="playlist_add" /></button></>
       } />
       <main className="page screen-enter" style={{ paddingBottom: 'calc(var(--nav-height) + var(--safe-bottom) + 96px)' }}>
         <div className="notebook-filters">
@@ -61,6 +77,20 @@ export function NotebookScreen() {
         </ul>
       </main>
       <button className="fab" onClick={() => push({ name: 'add' })}><Icon name="add" />{t('action.addWord')}</button>
+      <Dialog open={!!toDelete} onClose={() => setToDelete(null)} icon="delete" title={t('notebook.deleteThemes')}
+        actions={<>
+          <button className="btn text s" onClick={() => setToDelete(null)}>{t('common.cancel')}</button>
+          <button className="btn danger-text s" disabled={busy || !nDelete} onClick={() => void removeThemes()}>{t('notebook.deleteWords', { n: nDelete })}</button>
+        </>}>
+        <div style={{ maxHeight: '45vh', overflowY: 'auto' }}>
+          {themes.map((th) => (
+            <label key={th.name} className="check-row">
+              <input type="checkbox" name="delete-theme" checked={!!toDelete?.has(th.name)} onChange={() => toggle(th.name)} />
+              <span className="grow body-l">{th.name}</span><span className="body-m tnum">{th.count}</span>
+            </label>
+          ))}
+        </div>
+      </Dialog>
     </>
   )
 }
