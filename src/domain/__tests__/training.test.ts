@@ -1,32 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { availableModes, MODES, modeFits, pickNext, RANDOM_MODE, type TrainingWord } from '../training'
+import { answerDrill, drillScore, MASTERY, startDrill } from '../training'
 import { parseWordsJson } from '../importJson'
 
-const w = (id: string, meaning: string | null = 'sens'): TrainingWord => ({ id, simplified: '学', pinyin_canonical: 'xue2', meaning_fr: meaning, meaning_en: null })
-const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]! }
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`)
+const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
 
-describe('free training', () => {
-  it('offers 8 modes covering every useful combination', () => expect(MODES.map((m) => m.id)).toContain('sens-pinyin'))
-  it('audio requires a voice; translation requires a meaning', () => {
-    const audio = MODES.find((m) => m.from === 'audio')!
-    expect(modeFits(audio, w('a'), false)).toBe(false)
-    expect(modeFits(MODES.find((m) => m.id === 'hanzi-sens')!, w('a', null), true)).toBe(false)
-    expect(availableModes([w('a', null)], false).map((m) => m.id)).toEqual(['hanzi-pinyin', 'pinyin-hanzi'])
+describe('theme drill', () => {
+  it('ends only once every word is known twice in a row, whatever the misses', () => {
+    for (const n of [1, 2, 5, 100]) {
+      const rng = seeded(n); let d = startDrill(ids(n), {}, rng); let guard = 0
+      while (d.queue.length && guard++ < 5000) d = answerDrill(d, rng() < 0.6, rng)
+      expect(d.queue).toEqual([])
+      expect(drillScore(d)).toMatchObject({ mastered: n, total: n, points: n * MASTERY })
+    }
   })
-  it('avoids recently seen words and honors the mode', () => {
-    const words = ['a', 'b', 'c'].map((i) => w(i))
-    const p = pickNext(words, 'hanzi-pinyin', true, ['a', 'b'], new Map(), seq(0.5, 0.1))
-    expect(p?.word.id).toBe('c'); expect(p?.mode.id).toBe('hanzi-pinyin')
+  it('never shows the same word twice in a row nor queues it twice', () => {
+    const rng = seeded(3); let d = startDrill(ids(6), {}, rng)
+    while (d.queue.length) {
+      const id = d.queue[0]
+      d = answerDrill(d, rng() < 0.7, rng)
+      expect(d.queue[0]).not.toBe(id)
+      expect(new Set(d.queue).size).toBe(d.queue.length)
+    }
   })
-  it('random: picks among all compatible modes, unlimited', () => {
-    const words = [w('a'), w('b')]
-    for (let i = 0; i < 50; i++) expect(pickNext(words, RANDOM_MODE, false, [], new Map())).not.toBeNull()
+  it('a miss resets the word and returns after 4 others; a success waits at least 8', () => {
+    const d = startDrill(ids(30)); const id = d.queue[0]!
+    const known = answerDrill(d, true); expect(known.queue.indexOf(id)).toBeGreaterThanOrEqual(8); expect(known.streaks[id]).toBe(1)
+    const missed = answerDrill({ ...d, streaks: { ...d.streaks, [id]: 1 } }, false)
+    expect(missed.queue.indexOf(id)).toBe(4); expect(missed.streaks[id]).toBe(0)
   })
-  it('brings missed words back more often', () => {
-    const words = [w('a'), w('b')]; let a = 0
-    for (let i = 0; i < 2000; i++) if (pickNext(words, 'hanzi-pinyin', true, [], new Map([['a', 3]]))!.word.id === 'a') a++
-    expect(a / 2000).toBeGreaterThan(0.8)
+  it('spaces the last word with mastered ones', () => {
+    const d = answerDrill({ queue: ['w0'], streaks: { w0: 0, w1: 2, w2: 2, w3: 2, w4: 2 } }, false)
+    expect(d.queue.indexOf('w0')).toBe(4)
   })
+  it('resumes without the words already mastered', () => expect(startDrill(ids(3), { w1: 2 }).queue.sort()).toEqual(['w0', 'w2']))
 })
 
 describe('hanzinote-words JSON import', () => {

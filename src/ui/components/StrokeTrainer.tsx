@@ -35,15 +35,19 @@ async function animateWriterStrokes(w: HanziWriter, hostEl: HTMLElement, delayMs
   }
 }
 
-export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate', compact = false }: {
+export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate', compact = false, guidedOnly = false }: {
   text: string
   onPracticeComplete?: (ch: string, mistakes: number) => void
   initialMode?: Mode
   compact?: boolean
+  /** Guided tracing without the mode picker; moves on to the next character by itself. */
+  guidedOnly?: boolean
 }) {
   const chars = [...text].filter((c) => /\p{Script=Han}/u.test(c))
-  const [ch, setCh] = useState(chars[0] ?? '')
-  const [mode, setMode] = useState<Mode>(initialMode)
+  const [idx, setIdx] = useState(0)
+  const ch = chars[idx] ?? ''
+  const last = idx >= chars.length - 1
+  const [mode, setMode] = useState<Mode>(guidedOnly ? 'guided' : initialMode)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
@@ -141,7 +145,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       el.removeEventListener('touchcancel', onTouch, { capture: true })
       el.removeEventListener('mousedown', onMouse, { capture: true })
     }
-  }, [ready, ch, mode, run])
+  }, [ready, ch, idx, mode, run])
 
   useEffect(() => {
     const el = host.current
@@ -150,6 +154,7 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     setStatus('')
     if (!hasStrokeData(ch)) { setStatus(t('strokes.unavailable')); return }
     let cancelled = false
+    let advance: number | undefined
     const isCancelled = () => cancelled
     const maxDim = compact ? Math.min(220, Math.floor(window.innerHeight * 0.3)) : 280
     const size = Math.max(150, Math.min(maxDim, window.innerWidth - 80))
@@ -174,11 +179,11 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
       void w.quiz({
         leniency: GUIDED_LENIENCY, acceptBackwardsStrokes: false, highlightOnComplete: false, markStrokeCorrectAfterMisses: false,
         showHintAfterMisses: mode === 'guided' ? 2 : false,
-        onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes) },
+        onComplete: (d) => { setStatus(d.totalMistakes ? t('strokes.doneMistakes', { n: d.totalMistakes }) : t('strokes.doneClean')); onDone.current?.(ch, d.totalMistakes); if (guidedOnly && !last) advance = window.setTimeout(() => setIdx((i) => i + 1), 500) },
       })
     }
-    return () => { cancelled = true; el.innerHTML = '' }
-  }, [ch, mode, ready, run, compact])
+    return () => { cancelled = true; window.clearTimeout(advance); el.innerHTML = '' }
+  }, [ch, idx, last, mode, ready, run, compact, guidedOnly])
 
   if (!chars.length) return null
   const pick = (m: Mode) => { setMode(m); setRun((r) => r + 1) }
@@ -186,14 +191,14 @@ export function StrokeTrainer({ text, onPracticeComplete, initialMode = 'animate
     <div className={`trainer ${compact ? 'compact' : ''}`}>
       {chars.length > 1 && (
         <div className="cbg" role="group" aria-label={t('strokes.character')}>
-          {chars.map((c, i) => <button key={i} aria-pressed={c === ch} onClick={() => { setCh(c); setRun((r) => r + 1) }}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
+          {chars.map((c, i) => <button key={i} aria-pressed={i === idx} onClick={() => { setIdx(i); setRun((r) => r + 1) }}><span className="hz" lang="zh-CN" translate="no">{c}</span></button>)}
         </div>
       )}
-      <div className="cbg" role="group" aria-label={t('strokes.mode')}>
+      {!guidedOnly && <div className="cbg" role="group" aria-label={t('strokes.mode')}>
         <button aria-pressed={mode === 'animate'} onClick={() => pick('animate')}><Icon name="play_arrow" size={18} />{t('strokes.animation')}</button>
         <button aria-pressed={mode === 'guided'} onClick={() => pick('guided')}>{t('strokes.guided')}</button>
         <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>{t('strokes.free')}</button>
-      </div>
+      </div>}
       <div ref={host} className="writer" data-drawing={mode !== 'animate' ? 'true' : undefined} />
       <div className="row-wrap" style={{ justifyContent: 'center', minHeight: 40 }}>
         {status && <span className="body-m on-variant" role="status">{status}</span>}
