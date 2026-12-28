@@ -6,7 +6,7 @@ import { getVoiceName } from '../../app/services'
 import { toMarked } from '../../domain/pinyin'
 import { localDateOf } from '../../domain/reviewPolicy'
 import * as R from '../../domain/strokeRecorder'
-import { answerDrill, drillScore, startDrill, type Drill, type Face, type TrainingWord } from '../../domain/training'
+import { answerDrill, resumeDrill, startDrill, type Drill, type Face, type TrainingWord } from '../../domain/training'
 import { meaningOf, t } from '../../i18n'
 import { AudioButton } from '../components/AudioButton'
 import { StrokeLoop, StrokeTrainer } from '../components/StrokeTrainer'
@@ -16,10 +16,10 @@ import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
 /** Drill in progress, kept for the day so that leaving the app loses nothing. */
-interface SavedDrill { date: string; theme: string | null; streaks: Record<string, number> }
+interface SavedDrill { date: string; theme: string | null; drill: Drill }
 const DRILL_KEY = 'training_drill'
 
-/** Free training: pick a theme, then drill it until every word is mastered (outside the SRS schedule). */
+/** Free training: pick a theme and go through every word once, aiming for no miss (outside the SRS schedule). */
 export function TrainingScreen() {
   const { snap, back } = useApp()
   const [theme, setTheme] = useState<string | null>(null)
@@ -30,10 +30,9 @@ export function TrainingScreen() {
 
   const start = async () => {
     const [voiceName, saved] = await Promise.all([getVoiceName(), db.getSetting<SavedDrill | null>(DRILL_KEY, null)])
-    const resumed = saved && saved.date === localDateOf(now()).local_date && saved.theme === theme ? saved.streaks : {}
     const ids = words.map((w) => w.id)
-    const drill = startDrill(ids, resumed)
-    setRun({ drill: drill.queue.length ? drill : startDrill(ids), voiceName })
+    const resumed = saved?.drill && saved.date === localDateOf(now()).local_date && saved.theme === theme ? resumeDrill(saved.drill, ids) : null
+    setRun({ drill: resumed ?? startDrill(ids), voiceName })
   }
 
   if (run) return <Session words={words} theme={theme} initial={run.drill} voiceName={run.voiceName} onExit={() => setRun(null)} />
@@ -192,9 +191,8 @@ function DrillCard({ word, voiceName, onResult }: { word: TrainingWord; voiceNam
 
 function Session({ words, theme, initial, voiceName, onExit }: { words: TrainingWord[]; theme: string | null; initial: Drill; voiceName: string | null; onExit: () => void }) {
   const [drill, setDrill] = useState(initial)
-  const [done, setDone] = useState(0)
-  const score = drillScore(drill)
   const word = words.find((w) => w.id === drill.queue[0])
+  const position = drill.total - drill.queue.length
 
   const answer = (correct: boolean) => {
     if (!word) return
@@ -202,33 +200,52 @@ function Session({ words, theme, initial, voiceName, onExit }: { words: Training
     const date = localDateOf(at).local_date
     const next = answerDrill(drill, correct)
     void db.recordTraining(word.id, 'drill', correct, at, date)
-    void db.setSetting(DRILL_KEY, next.queue.length ? { date, theme, streaks: next.streaks } satisfies SavedDrill : null)
-    setDrill(next); setDone((n) => n + 1)
+    void db.setSetting(DRILL_KEY, next.queue.length ? { date, theme, drill: next } satisfies SavedDrill : null)
+    setDrill(next)
     window.scrollTo(0, 0)
   }
 
-  if (!word) return (
-    <main className="page no-nav screen-enter" style={{ paddingTop: 'calc(var(--safe-top) + 32px)' }}>
-      <section className="hero" style={{ textAlign: 'center' }}>
-        <Icon name="check_circle" size={48} />
-        <h1 className="headline-m emph" style={{ margin: '8px 0' }}>{score.mastered} / {score.total}</h1>
-        <p className="body-l" style={{ margin: 0 }}>{t('training.complete')}</p>
-      </section>
-      <button className="btn filled m block" style={{ marginTop: 16 }} onClick={onExit}>{t('common.back')}</button>
-    </main>
-  )
+  if (!word) {
+    const missed = words.filter((w) => drill.missed.includes(w.id))
+    const restart = (ids: string[], full: boolean) => { setDrill(startDrill(ids, full)); window.scrollTo(0, 0) }
+    const perfect = !missed.length && drill.full
+    return (
+      <main className="page no-nav screen-enter" style={{ paddingTop: 'calc(var(--safe-top) + 32px)' }}>
+        <section className="hero" style={{ textAlign: 'center' }}>
+          {!missed.length && <Icon name="check_circle" size={48} />}
+          <h1 className="display-l emph tnum" style={{ margin: '8px 0' }}>{drill.total - missed.length} / {drill.total}</h1>
+          <p className="body-l" style={{ margin: 0 }}>{missed.length ? t('training.missed', { n: missed.length }) : t('training.perfect')}</p>
+        </section>
+        <div className="stack" style={{ marginTop: 16 }}>
+          {missed.length > 0 && <button className="btn filled m block" onClick={() => restart(missed.map((w) => w.id), false)}><Icon name="replay" />{t('training.redoMissed', { n: missed.length })}</button>}
+          {!perfect && <button className={`btn ${missed.length ? 'tonal' : 'filled'} m block`} onClick={() => restart(words.map((w) => w.id), true)}><Icon name="play_arrow" />{t('training.redoAll', { n: words.length })}</button>}
+          <button className={`btn ${perfect ? 'filled' : 'text'} m block`} onClick={onExit}>{t('common.back')}</button>
+        </div>
+        {missed.length > 0 && (
+          <ul className="list entries" style={{ marginTop: 16 }}>
+            {missed.map((w) => (
+              <li key={w.id} className="item two entry-row">
+                <span className="hz hz-m" lang="zh-CN" translate="no">{w.simplified}</span>
+                <span className="grow"><span className="body-l">{toMarked(w.pinyin_canonical, ' ')}</span><span className="body-m supporting ellipsis">{meaningOf(w)}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    )
+  }
   return (
     <>
       <header className="topbar">
         <div className="row">
           <button className="icon-btn" aria-label={t('training.end')} onClick={onExit}><Icon name="close" /></button>
           <h1 className="title-m emph">{theme ?? t('training.title')}</h1>
-          <span className="label-l on-variant tnum" style={{ padding: '0 12px' }}>{score.mastered} / {score.total}</span>
+          <span className="label-l on-variant tnum" style={{ padding: '0 12px' }}>{position + 1} / {drill.total}</span>
         </div>
-        <div className="review-head"><Progress value={score.points} max={score.maxPoints} label={t('training.mastered')} /></div>
+        <div className="review-head"><Progress value={position} max={drill.total} label={t('review.progress')} /></div>
       </header>
       <main className="page no-nav review training">
-        <DrillCard key={`${done}-${word.id}`} word={word} voiceName={voiceName} onResult={answer} />
+        <DrillCard key={`${drill.full}-${position}-${word.id}`} word={word} voiceName={voiceName} onResult={answer} />
       </main>
     </>
   )

@@ -1,39 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { answerDrill, drillScore, MASTERY, startDrill } from '../training'
+import { answerDrill, resumeDrill, startDrill } from '../training'
 import { parseWordsJson } from '../importJson'
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`)
-const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
 
-describe('theme drill', () => {
-  it('ends only once every word is known twice in a row, whatever the misses', () => {
-    for (const n of [1, 2, 5, 100]) {
-      const rng = seeded(n); let d = startDrill(ids(n), {}, rng); let guard = 0
-      while (d.queue.length && guard++ < 5000) d = answerDrill(d, rng() < 0.6, rng)
-      expect(d.queue).toEqual([])
-      expect(drillScore(d)).toMatchObject({ mastered: n, total: n, points: n * MASTERY })
-    }
+describe('theme run', () => {
+  it('asks every word exactly once, shuffled, then stops even with misses', () => {
+    let d = startDrill(ids(100)); const asked: string[] = []
+    expect(d.queue).not.toEqual(ids(100))
+    while (d.queue.length) { asked.push(d.queue[0]!); d = answerDrill(d, asked.length % 10 !== 0) }
+    expect(asked).toHaveLength(100); expect(new Set(asked).size).toBe(100)
+    expect(d.missed).toEqual(asked.filter((_, i) => (i + 1) % 10 === 0))
+    expect(answerDrill(d, true)).toBe(d)
   })
-  it('never shows the same word twice in a row nor queues it twice', () => {
-    const rng = seeded(3); let d = startDrill(ids(6), {}, rng)
-    while (d.queue.length) {
-      const id = d.queue[0]
-      d = answerDrill(d, rng() < 0.7, rng)
-      expect(d.queue[0]).not.toBe(id)
-      expect(new Set(d.queue).size).toBe(d.queue.length)
-    }
+  it('resumes an unfinished run, not a finished one nor one whose words changed', () => {
+    const d = answerDrill(startDrill(ids(3)), false)
+    expect(resumeDrill(d, ids(3))).toBe(d)
+    expect(resumeDrill(d, ids(4))).toBeNull()
+    expect(resumeDrill({ ...d, queue: [] }, ids(3))).toBeNull()
+    expect(resumeDrill({ ...d, queue: ['gone'] }, ids(3))).toBeNull()
   })
-  it('a miss resets the word and returns after 4 others; a success waits at least 8', () => {
-    const d = startDrill(ids(30)); const id = d.queue[0]!
-    const known = answerDrill(d, true); expect(known.queue.indexOf(id)).toBeGreaterThanOrEqual(8); expect(known.streaks[id]).toBe(1)
-    const missed = answerDrill({ ...d, streaks: { ...d.streaks, [id]: 1 } }, false)
-    expect(missed.queue.indexOf(id)).toBe(4); expect(missed.streaks[id]).toBe(0)
-  })
-  it('spaces the last word with mastered ones', () => {
-    const d = answerDrill({ queue: ['w0'], streaks: { w0: 0, w1: 2, w2: 2, w3: 2, w4: 2 } }, false)
-    expect(d.queue.indexOf('w0')).toBe(4)
-  })
-  it('resumes without the words already mastered', () => expect(startDrill(ids(3), { w1: 2 }).queue.sort()).toEqual(['w0', 'w2']))
 })
 
 describe('hanzinote-words JSON import', () => {
