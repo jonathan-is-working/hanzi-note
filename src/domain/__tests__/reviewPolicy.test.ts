@@ -12,7 +12,7 @@ describe('buildQueue', () => {
     const { queue } = buildQueue({
       entries: [entry('a'), entry('b'), entry('c')],
       states: [...all3('a', '2026-11-13T00:00:00Z', '2026-11-12T00:00:00Z'), ...all3('b', '2026-11-10T00:00:00Z', null), ...all3('c', null, '2026-11-14T09:00:00Z')],
-      audioVerified: new Set(), reviewedToday: new Set(), introducedTodayCount: 0, now: NOW,
+      audioVerified: new Set(), now: NOW,
     })
     expect(queue).toEqual([
       { entry_revision_id: 'b', skill: 'reading', kind: 'due' },
@@ -21,34 +21,42 @@ describe('buildQueue', () => {
     ])
   })
   it('AT-09: Listening without audio is blocked, never due; with audio it is due', () => {
-    const base = { entries: [entry('a')], states: all3('a', null, null, '2026-11-01T00:00:00Z').map((s) => s.skill === 'listening' ? { ...s, availability: 'active' as const } : s), reviewedToday: new Set<string>(), introducedTodayCount: 5, now: NOW }
+    const base = { entries: [entry('a')], states: all3('a', null, null, '2026-11-01T00:00:00Z').map((s) => s.skill === 'listening' ? { ...s, availability: 'active' as const } : s), now: NOW }
     const blocked = buildQueue({ ...base, audioVerified: new Set() })
-    expect(blocked.queue).toEqual([]); expect(blocked.counts.blockedAudio).toBe(1); expect(blocked.counts.due.listening).toBe(0)
+    expect(blocked.queue.some((q) => q.skill === 'listening')).toBe(false); expect(blocked.counts.blockedAudio).toBe(1); expect(blocked.counts.due.listening).toBe(0)
     expect(buildQueue({ ...base, audioVerified: new Set(['a']) }).queue).toEqual([{ entry_revision_id: 'a', skill: 'listening', kind: 'due' }])
   })
   it('no meaning: blocked_content for every skill', () => {
-    const r = buildQueue({ entries: [entry('a', false)], states: all3('a', null, null), audioVerified: new Set(['a']), reviewedToday: new Set(), introducedTodayCount: 0, now: NOW })
+    const r = buildQueue({ entries: [entry('a', false)], states: all3('a', null, null), audioVerified: new Set(['a']), now: NOW })
     expect(r.queue).toEqual([]); expect(r.counts.blockedContent).toBe(3)
   })
-  it('FR-SRS-04: max 5 introductions per day, one new skill per entry, Reading first', () => {
+  it('has no daily cap on new words, Reading first', () => {
     const ids = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']
-    const r = buildQueue({ entries: ids.map((i) => entry(i)), states: ids.flatMap((i) => all3(i, null, null)), audioVerified: new Set(), reviewedToday: new Set(), introducedTodayCount: 2, now: NOW })
-    expect(r.queue).toHaveLength(3)
-    expect(new Set(r.queue.map((q) => q.entry_revision_id)).size).toBe(3)
+    const r = buildQueue({ entries: ids.map((i) => entry(i)), states: ids.flatMap((i) => all3(i, null, null)), audioVerified: new Set(), now: NOW })
+    expect(r.queue).toHaveLength(7)
     expect(r.queue.every((q) => q.skill === 'reading' && q.kind === 'new')).toBe(true)
     expect(r.counts.newEligible).toBe(7)
   })
-  it('FR-RATE-04: excludes an entry graded today even if due again (short FSRS step)', () => {
-    const r = buildQueue({ entries: [entry('a')], states: all3('a', '2026-11-14T09:59:00Z', '2026-11-14T09:00:00Z'), audioVerified: new Set(), reviewedToday: new Set(['a']), introducedTodayCount: 0, now: NOW })
-    expect(r.queue).toEqual([]); expect(r.counts.due.reading).toBe(1)
+  it('new writing (reading already introduced) alternates with new reading', () => {
+    const r = buildQueue({ entries: ['a', 'b', 'c'].map((i) => entry(i)), states: [...all3('a', '2026-11-20T00:00:00Z', null), ...all3('b', null, null), ...all3('c', null, null)], audioVerified: new Set(), now: NOW })
+    expect(r.queue.map((q) => `${q.entry_revision_id}:${q.skill}`)).toEqual(['b:reading', 'a:writing', 'c:reading'])
+  })
+  it('nothing due and nothing new: reviews ahead of schedule, soonest due first, after due and new', () => {
+    const far = '2026-12-20T00:00:00Z'
+    const states = [...all3('a', '2026-11-20T00:00:00Z', far), ...all3('b', '2026-11-18T00:00:00Z', far)]
+    expect(buildQueue({ entries: [entry('a'), entry('b')], states, audioVerified: new Set(), now: NOW }).queue).toEqual([
+      { entry_revision_id: 'b', skill: 'reading', kind: 'ahead' }, { entry_revision_id: 'a', skill: 'reading', kind: 'ahead' },
+    ])
+    const mixed = buildQueue({ entries: ['a', 'b', 'c', 'd'].map((i) => entry(i)), states: [...states, ...all3('c', null, null), ...all3('d', '2026-11-14T09:59:00Z', far)], audioVerified: new Set(), now: NOW })
+    expect(mixed.queue.map((q) => q.kind)).toEqual(['due', 'new', 'ahead', 'ahead'])
   })
   it('applies the session limit', () => {
     const ids = Array.from({ length: 30 }, (_, i) => `e${String(i).padStart(2, '0')}`)
-    const r = buildQueue({ entries: ids.map((i) => entry(i)), states: ids.flatMap((i) => all3(i, '2026-11-01T00:00:00Z', null)), audioVerified: new Set(), reviewedToday: new Set(), introducedTodayCount: 0, now: NOW, max: 20 })
+    const r = buildQueue({ entries: ids.map((i) => entry(i)), states: ids.flatMap((i) => all3(i, '2026-11-01T00:00:00Z', null)), audioVerified: new Set(), now: NOW, max: 20 })
     expect(r.queue).toHaveLength(20)
   })
   it('is deterministic', () => {
-    const input = { entries: [entry('a'), entry('b')], states: [...all3('a', '2026-11-13T00:00:00Z', null), ...all3('b', '2026-11-13T00:00:00Z', null)], audioVerified: new Set<string>(), reviewedToday: new Set<string>(), introducedTodayCount: 0, now: NOW }
+    const input = { entries: [entry('a'), entry('b')], states: [...all3('a', '2026-11-13T00:00:00Z', null), ...all3('b', '2026-11-13T00:00:00Z', null)], audioVerified: new Set<string>(), now: NOW }
     expect(buildQueue(input)).toEqual(buildQueue(input))
   })
 })

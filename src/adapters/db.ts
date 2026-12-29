@@ -256,11 +256,6 @@ export async function reviewedOn(localDate: string): Promise<Set<string>> {
   return new Set((await all<{ id: string }>('SELECT DISTINCT entry_revision_id AS id FROM review_event WHERE local_date = ?', [localDate])).map((r) => r.id))
 }
 
-/** Today's introductions = (entry, skill) pairs whose FIRST event is dated today. */
-export async function introducedOn(localDate: string): Promise<number> {
-  return Number((await all<{ n: number }>('SELECT COUNT(*) AS n FROM (SELECT MIN(local_date) AS d FROM review_event GROUP BY entry_revision_id, skill) WHERE d = ?', [localDate]))[0]!.n)
-}
-
 export async function activityEvents(sinceLocalDate: string) {
   return all<{ entry_revision_id: string; skill: string; local_date: string }>('SELECT entry_revision_id, skill, local_date FROM review_event WHERE local_date >= ?', [sinceLocalDate])
 }

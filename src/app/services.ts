@@ -43,7 +43,6 @@ export interface Snapshot {
 export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
   const [entries, states, quals, voice] = await Promise.all([db.listEntries(), db.listStates(), db.listAudioQualifications(), currentVoice()])
   const today = localDateOf(now).local_date
-  const [reviewedToday, introducedTodayCount] = await Promise.all([db.reviewedOn(today), db.introducedOn(today)])
   // D22: no pronunciation check; listening is available
   // as soon as a Chinese voice is selected.
   void quals; void audioStatus
@@ -52,7 +51,7 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
   const { queue, counts } = buildQueue({
     entries: entries.map((e) => ({ id: e.id, created_at_utc: e.created_at_utc, hasMeaning: hasMeaning(e) })),
     states: states.map((s) => ({ entry_revision_id: s.entry_revision_id, skill: s.skill as Skill, availability: s.availability as never, due_at_utc: s.due_at_utc, hasCard: s.scheduler_card_json !== null })),
-    audioVerified: verified, reviewedToday, introducedTodayCount, now,
+    audioVerified: verified, now,
   })
   return { entries, states, audio, voice, queue, counts, today }
 }
@@ -106,7 +105,7 @@ export async function refreshReminder(): Promise<{ scheduledAt: Date | null; rea
   const snap = await loadSnapshot()
   const reviewed = await db.reviewedOn(snap.today)
   const dueTimes = snap.states.filter((s) => s.availability === 'active' && s.due_at_utc && !reviewed.has(s.entry_revision_id)).map((s) => new Date(s.due_at_utc!))
-  const at = nextReminder({ now: clockNow(), hour: setting.hour, dueTimes, todayQueueEmpty: snap.queue.length === 0 })
+  const at = nextReminder({ now: clockNow(), hour: setting.hour, dueTimes, todayQueueEmpty: !snap.queue.some((q) => q.kind === 'due') })
   if (!at) { await reminders.cancelReminder(); return { scheduledAt: null, reason: t('reminder.reasonNothing') } }
   await reminders.scheduleReminder(at, t('reminder.body'))
   return { scheduledAt: at, reason: t('reminder.reasonScheduled') }

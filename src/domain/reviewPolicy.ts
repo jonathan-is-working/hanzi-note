@@ -1,12 +1,10 @@
 /**
  * ReviewPolicy (FR-RATE-01..04, FR-SRS-04, FR-SESSION-01, FR-AUDIO-05). Pure.
  *
- * Documented interpretations:
- * - "one SRS grade per entry per session" is applied per LOCAL DAY — an
- *   entry graded today does not come back today, even if a short FSRS step
- *   makes it due (a later session is preferred).
- * - FR-SRS-04 limit: 5 INTRODUCTIONS (entry×skill) per local day;
- *   a single new skill per entry per day.
+ * No daily limit: the queue never runs dry while the notebook has gradable words.
+ * - one skill per entry per session, `max` items per session; sessions can be chained;
+ * - order: due → new → ahead of schedule (soonest due first);
+ * - every grade goes to FSRS, including several on the same day.
  */
 export type Skill = 'reading' | 'listening' | 'writing'
 export const SKILLS: Skill[] = ['reading', 'writing', 'listening']
@@ -14,7 +12,6 @@ export type Grade = 'again' | 'hard' | 'good' | 'easy'
 export type StoredAvailability = 'not_introduced' | 'active' | 'blocked_audio' | 'blocked_content'
 export type EffectiveAvailability = 'not_introduced' | 'active' | 'blocked_audio' | 'blocked_content'
 
-export const DEFAULT_NEW_PER_DAY = 5
 export const DEFAULT_SESSION_MAX = 20
 
 export interface EntryView { id: string; created_at_utc: string; hasMeaning: boolean }
@@ -27,31 +24,29 @@ export function effectiveAvailability(entry: EntryView, s: StateView, audioVerif
   return s.availability === 'active' && s.hasCard ? 'active' : 'not_introduced'
 }
 
-export interface QueueItem { entry_revision_id: string; skill: Skill; kind: 'due' | 'new' }
+export interface QueueItem { entry_revision_id: string; skill: Skill; kind: 'due' | 'new' | 'ahead' }
+
+interface Dated { s: StateView; at: number }
 
 export interface QueueInput {
   entries: EntryView[]
   states: StateView[]
   audioVerified: ReadonlySet<string>
-  /** Entries that already have a graded event today (local date). */
-  reviewedToday: ReadonlySet<string>
-  introducedTodayCount: number
   now: Date
-  newPerDay?: number
   max?: number
 }
 
-export interface Counts { due: Record<Skill, number>; newEligible: number; blockedAudio: number; blockedContent: number; doneToday: number }
+export interface Counts { due: Record<Skill, number>; newEligible: number; blockedAudio: number; blockedContent: number }
 
 export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Counts } {
-  const newPerDay = input.newPerDay ?? DEFAULT_NEW_PER_DAY
   const max = input.max ?? DEFAULT_SESSION_MAX
   const byId = new Map(input.entries.map((e) => [e.id, e]))
   const statesByEntry = new Map<string, StateView[]>()
   for (const s of input.states) if (byId.has(s.entry_revision_id)) (statesByEntry.get(s.entry_revision_id) ?? statesByEntry.set(s.entry_revision_id, []).get(s.entry_revision_id)!).push(s)
 
-  const counts: Counts = { due: { reading: 0, listening: 0, writing: 0 }, newEligible: 0, blockedAudio: 0, blockedContent: 0, doneToday: input.reviewedToday.size }
-  const dueBySkill: Record<Skill, Array<{ s: StateView; due: number }>> = { reading: [], listening: [], writing: [] }
+  const counts: Counts = { due: { reading: 0, listening: 0, writing: 0 }, newEligible: 0, blockedAudio: 0, blockedContent: 0 }
+  const due: Dated[] = []
+  const ahead: Dated[] = []
   const nowMs = input.now.getTime()
 
   for (const s of input.states) {
@@ -61,45 +56,43 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
     if (av === 'blocked_audio') { counts.blockedAudio++; continue }
     if (av === 'blocked_content') { counts.blockedContent++; continue }
     if (av !== 'active' || !s.due_at_utc) continue
-    const due = Date.parse(s.due_at_utc)
-    if (due <= nowMs) {
-      counts.due[s.skill]++
-      if (!input.reviewedToday.has(e.id)) dueBySkill[s.skill].push({ s, due })
-    }
+    const at = Date.parse(s.due_at_utc)
+    if (at <= nowMs) { counts.due[s.skill]++; due.push({ s, at }) } else ahead.push({ s, at })
   }
 
   const queue: QueueItem[] = []
-  const used = new Set<string>(input.reviewedToday)
-  // Due: oldest due date first, skills interleaved (reading, writing, listening).
-  for (const k of SKILLS) dueBySkill[k].sort((a, b) => a.due - b.due || a.s.entry_revision_id.localeCompare(b.s.entry_revision_id))
-  const cursors: Record<Skill, number> = { reading: 0, listening: 0, writing: 0 }
-  let progressed = true
-  while (queue.length < max && progressed) {
-    progressed = false
-    for (const k of SKILLS) {
-      const list = dueBySkill[k]
-      while (cursors[k] < list.length && used.has(list[cursors[k]]!.s.entry_revision_id)) cursors[k]++
-      const next = list[cursors[k]]
-      if (next && queue.length < max) {
-        queue.push({ entry_revision_id: next.s.entry_revision_id, skill: k, kind: 'due' })
-        used.add(next.s.entry_revision_id); cursors[k]++; progressed = true
-      }
+  const used = new Set<string>()
+  const take = (s: StateView, kind: QueueItem['kind']) => {
+    if (queue.length >= max || used.has(s.entry_revision_id)) return false
+    queue.push({ entry_revision_id: s.entry_revision_id, skill: s.skill, kind })
+    used.add(s.entry_revision_id)
+    return true
+  }
+  /** One item per skill in turn (reading, writing, listening), keeping each list's order. */
+  const interleave = (lists: Record<Skill, StateView[]>, kind: QueueItem['kind']) => {
+    const cursors: Record<Skill, number> = { reading: 0, listening: 0, writing: 0 }
+    let progressed = true
+    while (queue.length < max && progressed) {
+      progressed = false
+      for (const k of SKILLS) while (cursors[k] < lists[k].length) if (take(lists[k][cursors[k]++]!, kind)) { progressed = true; break }
     }
   }
+  const byDate = (a: Dated, b: Dated) => a.at - b.at || a.s.entry_revision_id.localeCompare(b.s.entry_revision_id)
+  const bySkill = (list: StateView[]): Record<Skill, StateView[]> => ({ reading: list.filter((s) => s.skill === 'reading'), writing: list.filter((s) => s.skill === 'writing'), listening: list.filter((s) => s.skill === 'listening') })
 
-  // New introductions: creation order, one skill per entry.
-  let budget = Math.max(0, newPerDay - input.introducedTodayCount)
-  const ordered = [...input.entries].sort((a, b) => a.created_at_utc.localeCompare(b.created_at_utc) || a.id.localeCompare(b.id))
-  for (const e of ordered) {
+  interleave(bySkill(due.sort(byDate).map((d) => d.s)), 'due')
+
+  // New: creation order; an entry's next skill only opens once the previous one is introduced.
+  const fresh: StateView[] = []
+  for (const e of [...input.entries].sort((a, b) => a.created_at_utc.localeCompare(b.created_at_utc) || a.id.localeCompare(b.id))) {
     const states = statesByEntry.get(e.id) ?? []
     const next = SKILLS.map((k) => states.find((s) => s.skill === k)).find((s) => s && effectiveAvailability(e, s, input.audioVerified.has(e.id)) === 'not_introduced')
-    if (!next) continue
-    counts.newEligible++
-    if (budget > 0 && queue.length < max && !used.has(e.id)) {
-      queue.push({ entry_revision_id: e.id, skill: next.skill, kind: 'new' })
-      used.add(e.id); budget--
-    }
+    if (next) fresh.push(next)
   }
+  counts.newEligible = fresh.length
+  interleave(bySkill(fresh), 'new')
+
+  for (const d of ahead.sort(byDate)) take(d.s, 'ahead')
   return { queue, counts }
 }
 

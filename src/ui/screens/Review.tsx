@@ -32,8 +32,14 @@ interface ExerciseProps {
   onNext: () => void
 }
 
-/** FR-SESSION-01/02: queue frozen at start, each grade persisted immediately. */
+/** Sessions can be chained without limit; each one starts from a fresh queue. */
 export function ReviewScreen() {
+  const [n, setN] = useState(0)
+  return <ReviewSession key={n} onMore={() => { window.scrollTo(0, 0); setN(n + 1) }} />
+}
+
+/** FR-SESSION-01/02: queue frozen at start, each grade persisted immediately. */
+function ReviewSession({ onMore }: { onMore: () => void }) {
   const { back, reload } = useApp()
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [voiceName, setVoiceName] = useState<string | null>(null)
@@ -89,7 +95,10 @@ export function ReviewScreen() {
           <h1 className="headline-m emph" style={{ margin: '8px 0' }}>{t('review.done')}</h1>
           <p className="body-l" style={{ margin: 0 }}>{t('review.summary', { n: results.length, again: by('again'), hard: by('hard'), good: by('good'), easy: by('easy') })}</p>
         </section>
-        <button className="btn filled m block" style={{ marginTop: 16 }} onClick={() => void quit(false)}>{t('common.back')}</button>
+        <div className="stack" style={{ marginTop: 16 }}>
+          {results.length > 0 && <button className="btn filled m block" onClick={onMore}><Icon name="play_arrow" />{t('review.continue')}</button>}
+          <button className="btn tonal m block" onClick={() => void quit(false)}>{t('common.back')}</button>
+        </div>
       </main>
     )
   }

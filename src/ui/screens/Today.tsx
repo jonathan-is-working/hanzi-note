@@ -55,8 +55,9 @@ export function TodayScreen() {
 
   const settings = <button className="icon-btn" aria-label={t('action.settings')} onClick={() => push({ name: 'settings' })}><Icon name="settings" /></button>
   if (!snap) return <><TopBar title={t('today.title')} large actions={settings} /><main className="page screen-enter" aria-busy="true" /></>
-  const { queue, entries } = snap
+  const { queue, entries, counts } = snap
   const total = entries.length
+  const due = counts.due.reading + counts.due.writing + counts.due.listening
   const maxDay = Math.max(1, ...week.map((d) => d.reviews + d.training))
 
   return (
@@ -80,8 +81,8 @@ export function TodayScreen() {
         ) : (
           <section className="hero" aria-labelledby="today-count">
             <div className="count" id="today-count">
-              <span className="display-l emph tnum">{queue.length}</span>
-              <span className="title-l emph">{queue.length === 0 ? t('today.allDone') : t('today.due', { n: queue.length })}</span>
+              <span className="display-l emph tnum">{due}</span>
+              <span className="title-l emph">{due === 0 ? t('today.allDone') : t('today.due', { n: due })}</span>
             </div>
             <div className="stack" style={{ marginTop: 20 }}>
               {queue.length > 0 && <button className="btn filled m" onClick={() => push({ name: 'review' })}><Icon name="play_arrow" />{t('today.review')}</button>}
