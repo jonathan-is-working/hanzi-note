@@ -5,6 +5,7 @@ import { getVoiceName, grade, homophones, loadSnapshot, type Snapshot } from '..
 import type { EntryRevisionRow } from '../../domain/backup'
 import { toMarked } from '../../domain/pinyin'
 import { type Grade, type QueueItem, type Skill } from '../../domain/reviewPolicy'
+import { isGood, requeue } from '../../domain/mastery'
 import * as R from '../../domain/strokeRecorder'
 import { AudioButton } from '../components/AudioButton'
 import { GradeBar } from '../components/GradeBar'
@@ -40,9 +41,13 @@ export function ReviewScreen() {
 
 /** FR-SESSION-01/02: queue frozen at start, each grade persisted immediately. */
 function ReviewSession({ onMore }: { onMore: () => void }) {
-  const { back, reload } = useApp()
+  const { back, reload, route, snap: current } = useApp()
+  const weakOnly = route.name === 'review' && !!route.weakOnly
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [voiceName, setVoiceName] = useState<string | null>(null)
+  const [queue, setQueue] = useState<QueueItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [fresh, setFresh] = useState<Snapshot | null>(null)
   const [i, setI] = useState(0)
   const [busy, setBusy] = useState(false)
   const [committed, setCommitted] = useState(false)
@@ -55,14 +60,16 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
   const eventId = useRef(crypto.randomUUID())
   const pending = useRef<Outcome | null>(null)
 
-  useEffect(() => { void loadSnapshot().then(setSnap); void getVoiceName().then(setVoiceName) }, [])
-  const isDone = snap !== null && i >= snap.queue.length
-  useEffect(() => { if (isDone) void reload() }, [isDone, reload])
+  useEffect(() => { void loadSnapshot().then((s) => { const q = weakOnly ? s.weakQueue : s.queue; setQueue(q); setTotal(q.length); setSnap(s) }); void getVoiceName().then(setVoiceName) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const isDone = snap !== null && i >= queue.length
+  useEffect(() => { if (isDone) void reload().then(setFresh) }, [isDone, reload])
 
   if (!snap) return <main className="page no-nav" aria-busy="true"><p className="body-m on-variant" style={{ paddingTop: 'calc(var(--safe-top) + 24px)' }}>{t('review.preparing')}</p></main>
-  const queue = snap.queue
   const item = queue[i]
   const entry = item && snap.entries.find((e) => e.id === item.entry_revision_id)
+
+  // Every card of the session has to end on Good (or Easy).
+  const done = results.filter(isGood).length
 
   const next = () => { setI((n) => n + 1); setCommitted(false); setLastGrade(null); setStarted(false); setError(null); eventId.current = crypto.randomUUID(); pending.current = null; window.scrollTo(0, 0) }
 
@@ -73,6 +80,8 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
     try {
       await grade({ eventId: eventId.current, sessionId: sessionId.current, entry, skill: item.skill, ...o })
       setResults((r) => [...r, o.grade]); setCommitted(true); setLastGrade(o.grade)
+      // Not Good yet: the card comes back later in this session.
+      if (!isGood(o.grade)) setQueue((q) => requeue(q, i, { ...item, kind: 'weak' }))
       // After Again: free retry on the same card (no SRS side effect).
       if (o.grade !== 'again') next()
     } catch (e) {
@@ -87,6 +96,9 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
   }
 
   if (isDone) {
+    const mastery = (fresh ?? current ?? snap).mastery
+    const words = mastery.good + mastery.unseen + mastery.hard.length
+    const more = fresh !== null && (weakOnly ? fresh.weakQueue : fresh.queue).length > 0
     const by = (g: Grade) => results.filter((r) => r === g).length
     return (
       <main className="page no-nav screen-enter" style={{ paddingTop: 'calc(var(--safe-top) + 32px)' }}>
@@ -94,9 +106,10 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
           <Icon name="check_circle" size={48} />
           <h1 className="headline-m emph" style={{ margin: '8px 0' }}>{t('review.done')}</h1>
           <p className="body-l" style={{ margin: 0 }}>{t('review.summary', { n: results.length, again: by('again'), hard: by('hard'), good: by('good'), easy: by('easy') })}</p>
+          {fresh && <p className="title-m emph tnum" style={{ margin: '12px 0 0' }}>{t('mastery.goodCount', { good: mastery.good, n: words })}</p>}
         </section>
         <div className="stack" style={{ marginTop: 16 }}>
-          {results.length > 0 && <button className="btn filled m block" onClick={onMore}><Icon name="play_arrow" />{t('review.continue')}</button>}
+          {more && <button className="btn filled m block" onClick={onMore}><Icon name="play_arrow" />{t('review.continue')}</button>}
           <button className="btn tonal m block" onClick={() => void quit(false)}>{t('common.back')}</button>
         </div>
       </main>
@@ -111,9 +124,9 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
         <div className="row">
           <button className="icon-btn" aria-label={t('review.quit')} onClick={() => (started && !committed ? setQuitAsk(true) : void quit(false))}><Icon name="close" /></button>
           <h1 className="title-m emph">{t(SKILL_KEY[item.skill])}{item.kind === 'new' ? t('review.new') : ''}</h1>
-          <span className="label-l on-variant tnum" style={{ padding: '0 12px' }}>{i + 1} / {queue.length}</span>
+          <span className="label-l on-variant tnum" style={{ padding: '0 12px' }}>{done} / {total}</span>
         </div>
-        <div className="review-head"><Progress value={i} max={queue.length} label={t('review.progress')} /></div>
+        <div className="review-head"><Progress value={done} max={total} label={t('review.progress')} /></div>
       </header>
       <main className="page no-nav review">
         {error && <div className="error-box body-m" role="alert" style={{ marginBottom: 12 }}>{error} <button className="btn text s" onClick={() => pending.current && void commit(pending.current)}>{t('common.retry')}</button></div>}

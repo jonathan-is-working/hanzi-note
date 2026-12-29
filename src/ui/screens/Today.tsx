@@ -3,7 +3,8 @@ import { activityEvents, reviewsByDay, trainingByDay } from '../../adapters/db'
 import { now } from '../../app/clock'
 import { heatmap, type HeatCell } from '../../domain/activity'
 import { lastDays, stageOf, STAGES, type CardLite, type Stage } from '../../domain/dashboard'
-import { formatDate, locale, t } from '../../i18n'
+import { formatDate, locale, meaningOf, t } from '../../i18n'
+import { toMarked } from '../../domain/pinyin'
 import { Heatmap } from '../components/Heatmap'
 import { TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
@@ -18,11 +19,14 @@ const STAGE_FILL: Record<Stage, string> = {
   mastered: 'var(--md-sys-color-primary)',
 }
 
+const HARD_SHOWN = 8
+
 /** Dashboard: hero (due), notebook progress, last 7 days, skills, activity. */
 export function TodayScreen() {
   const { snap, push } = useApp()
   const [cells, setCells] = useState<HeatCell[]>([])
   const [week, setWeek] = useState<Array<{ day: string; reviews: number; training: number }>>([])
+  const [allHard, setAllHard] = useState(false)
   const [tapped, setTapped] = useState<string | null>(null)
 
   useEffect(() => {
@@ -55,8 +59,16 @@ export function TodayScreen() {
 
   const settings = <button className="icon-btn" aria-label={t('action.settings')} onClick={() => push({ name: 'settings' })}><Icon name="settings" /></button>
   if (!snap) return <><TopBar title={t('today.title')} large actions={settings} /><main className="page screen-enter" aria-busy="true" /></>
-  const { queue, entries, counts } = snap
+  const { queue, entries, counts, mastery } = snap
   const total = entries.length
+  const gradable = mastery.good + mastery.unseen + mastery.hard.length
+  const parts = [
+    { id: 'good', n: mastery.good, fill: 'var(--md-sys-color-primary)' },
+    { id: 'hard', n: mastery.hard.length, fill: 'var(--md-sys-color-error)' },
+    { id: 'unseen', n: mastery.unseen, fill: 'color-mix(in srgb, var(--md-sys-color-on-surface-variant) 30%, var(--md-sys-color-surface-container-highest))' },
+  ] as const
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  const hardest = mastery.hard.slice(0, allHard ? undefined : HARD_SHOWN).map((d) => ({ d, entry: byId.get(d.id)! }))
   const due = counts.due.reading + counts.due.writing + counts.due.listening
   const maxDay = Math.max(1, ...week.map((d) => d.reviews + d.training))
 
@@ -93,6 +105,37 @@ export function TodayScreen() {
 
         {total > 0 && (
           <>
+            <section className="section" aria-labelledby="mastery-title">
+              <h2 id="mastery-title" className="title-m emph">{t('mastery.title')}</h2>
+              <div className="card stack">
+                <div className="row-wrap" style={{ alignItems: 'baseline', gap: 8 }}><span className="headline-m emph tnum">{mastery.good} / {gradable}</span><span className="body-m on-variant">{t('mastery.goodWords')}</span></div>
+                <div className="stagebar" role="img" aria-label={parts.map((p) => `${t(`mastery.${p.id}`)}: ${p.n}`).join(', ')}>
+                  {parts.filter((p) => p.n > 0).map((p) => <span key={p.id} style={{ flexGrow: p.n, background: p.fill }} />)}
+                </div>
+                <ul className="legend">
+                  {parts.map((p) => <li key={p.id}><span className="swatch" style={{ background: p.fill }} /><span className="body-m">{t(`mastery.${p.id}`)}</span><b className="title-s tnum">{p.n}</b></li>)}
+                </ul>
+                {mastery.hard.length > 0 && <button className="btn filled m" onClick={() => push({ name: 'review', weakOnly: true })}><Icon name="play_arrow" />{t('mastery.work', { n: mastery.hard.length })}</button>}
+              </div>
+              {hardest.length > 0 && (
+                <ul className="list entries" style={{ marginTop: 8 }}>
+                  {hardest.map(({ entry: e, d }) => (
+                    <li key={e.id}>
+                      <button className="item two entry-row" onClick={() => push({ name: 'entry', id: e.id, ids: hardest.map((x) => x.entry.id) })}>
+                        <span className="hz hz-m" lang="zh-CN" translate="no">{e.simplified}</span>
+                        <span className="grow">
+                          <span className="body-l">{toMarked(e.pinyin_canonical, ' ')} · {meaningOf(e, true)}</span>
+                          <span className="body-m supporting ellipsis">{d.skills.map((k) => t(`skill.${k}`)).join(' · ')}</span>
+                        </span>
+                        {d.misses > 0 && <span className="label-m tnum on-variant">{d.misses} × Again</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {mastery.hard.length > HARD_SHOWN && <button className="btn text s" onClick={() => setAllHard(!allHard)}>{t(allHard ? 'mastery.less' : 'mastery.all')}</button>}
+            </section>
+
             <section className="section" aria-labelledby="prog-title">
               <h2 id="prog-title" className="title-m emph">{t('today.progress')}</h2>
               <div className="card stack">

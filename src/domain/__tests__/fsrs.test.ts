@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createScheduler, deserializeCard, newCard, reviewCard, runGoldenSequence, serializeCard, comparable } from '../fsrs'
+import { createScheduler, replayCard, type Grade, deserializeCard, newCard, reviewCard, runGoldenSequence, serializeCard, comparable } from '../fsrs'
 
 const GOLDEN = fileURLToPath(new URL('../fixtures/fsrs-golden.json', import.meta.url))
 
@@ -36,6 +36,26 @@ describe('SchedulerAdapter ts-fsrs v6', () => {
     const steps = await runGoldenSequence()
     if (!existsSync(GOLDEN) || process.env.UPDATE_GOLDEN) writeFileSync(GOLDEN, JSON.stringify(steps, null, 2) + '\n')
     expect(steps).toEqual(JSON.parse(readFileSync(GOLDEN, 'utf8')))
+  })
+
+  it('fast pace: no interval above 2 days, whatever the grades', async () => {
+    const s = await createScheduler('fast')
+    for (const g of ['good', 'easy'] as Grade[]) {
+      let at = new Date('2026-12-29T08:00:00.000Z'), c = newCard(s, at)
+      for (let i = 0; i < 12; i++) { c = reviewCard(s, c, g, at); expect(c.dueAt.getTime() - at.getTime()).toBeLessThanOrEqual(2 * 86_400_000); at = c.dueAt }
+    }
+  })
+
+  it('replaying the history gives the live card, and changing pace is reversible', async () => {
+    const history = (['good', 'again', 'good', 'easy', 'hard'] as Grade[]).map((rating, i) => ({ rating, reviewed_at_utc: new Date(Date.UTC(2026, 11, 20 + i, 8)).toISOString() }))
+    const normal = await createScheduler('normal'), fast = await createScheduler('fast')
+    let live = newCard(normal, new Date(history[0]!.reviewed_at_utc))
+    for (const e of history) live = reviewCard(normal, deserializeCard(serializeCard(live)), e.rating, new Date(e.reviewed_at_utc))
+    expect(comparable(replayCard(normal, history)!)).toEqual(comparable(live))
+    const sped = replayCard(fast, history)!
+    expect(sped.stability).toBeCloseTo(live.stability, 6)
+    expect(sped.dueAt.getTime()).toBeLessThan(live.dueAt.getTime())
+    expect(replayCard(fast, [])).toBeNull()
   })
 
   it('is deterministic across runs', async () => {

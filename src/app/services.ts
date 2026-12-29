@@ -10,18 +10,20 @@ import type { EntryRevisionRow, ReviewEventRow, SkillStateRow } from '../domain/
 import * as F from '../domain/fsrs'
 import { hasMeaning } from '../domain/lexicon'
 import { toneKey } from '../domain/pinyin'
+import { gradeBook, masteryOf, skillKey, type Mastery } from '../domain/mastery'
 import { nextReminder } from '../domain/reminder'
-import { buildQueue, localDateOf, type Counts, type Grade, type QueueItem, type Skill } from '../domain/reviewPolicy'
+import { buildQueue, localDateOf, type Counts, type Grade, type QueueInput, type QueueItem, type Skill } from '../domain/reviewPolicy'
 import { t } from '../i18n'
 
-let schedulerPromise: ReturnType<typeof F.createScheduler> | null = null
-export const scheduler = () => (schedulerPromise ??= F.createScheduler())
+const schedulers: Partial<Record<F.Pace, ReturnType<typeof F.createScheduler>>> = {}
+export const scheduler = (pace: F.Pace) => (schedulers[pace] ??= F.createScheduler(pace))
 
 // ---------------------------------------------------------------- settings
 
 export interface ReminderSetting { enabled: boolean; hour: number }
 export const DEFAULT_REMINDER: ReminderSetting = { enabled: false, hour: 19 }
 export const getReminderSetting = () => db.getSetting<ReminderSetting>('reminder', DEFAULT_REMINDER)
+export const getPace = () => db.getSetting<F.Pace>('review_pace', F.DEFAULT_PACE)
 export const getVoiceName = () => db.getSetting<string | null>('tts_voice', null)
 
 export async function currentVoice(): Promise<VoiceIdentity | null> {
@@ -36,24 +38,42 @@ export interface Snapshot {
   audio: Map<string, AudioStatus>
   voice: VoiceIdentity | null
   queue: QueueItem[]
+  /** Session made only of the cards last graded Again/Hard. */
+  weakQueue: QueueItem[]
+  mastery: Mastery
   counts: Counts
   today: string
 }
 
+const stored = (card: F.SchedulerCard) => ({ scheduler_card_json: F.serializeCard(card), due_at_utc: card.dueAt.toISOString() })
+
+/** Aligns cards with the chosen pace (after an update, a restore or a change in settings). */
+async function alignPace(): Promise<void> {
+  const pace = await getPace()
+  const s = await scheduler(pace)
+  await db.rescheduleAll(pace, (history) => { const card = F.replayCard(s, history.map((e) => ({ rating: e.rating as Grade, reviewed_at_utc: e.reviewed_at_utc }))); return card && stored(card) })
+}
+
 export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
-  const [entries, states, quals, voice] = await Promise.all([db.listEntries(), db.listStates(), db.listAudioQualifications(), currentVoice()])
+  // Existing due dates stay usable if this fails; it is retried on the next load.
+  await alignPace().catch((e) => console.error('alignPace', e))
+  const [entries, states, quals, voice, grades] = await Promise.all([db.listEntries(), db.listStates(), db.listAudioQualifications(), currentVoice(), db.gradeHistory()])
   const today = localDateOf(now).local_date
   // D22: no pronunciation check; listening is available
   // as soon as a Chinese voice is selected.
   void quals; void audioStatus
   const audio = new Map<string, AudioStatus>(entries.map((e) => [e.id, voice ? 'verified' : 'unavailable']))
   const verified = new Set(voice ? entries.map((e) => e.id) : [])
-  const { queue, counts } = buildQueue({
+  const mastery = masteryOf(entries.filter(hasMeaning).map((e) => e.id), gradeBook(grades), voice !== null)
+  const input: QueueInput = {
     entries: entries.map((e) => ({ id: e.id, created_at_utc: e.created_at_utc, hasMeaning: hasMeaning(e) })),
     states: states.map((s) => ({ entry_revision_id: s.entry_revision_id, skill: s.skill as Skill, availability: s.availability as never, due_at_utc: s.due_at_utc, hasCard: s.scheduler_card_json !== null })),
     audioVerified: verified, now,
-  })
-  return { entries, states, audio, voice, queue, counts, today }
+    weak: mastery.hard.flatMap((h) => h.skills.map((k) => skillKey(h.id, k))),
+  }
+  const { queue, counts } = buildQueue(input)
+  const { queue: weakQueue } = buildQueue({ ...input, weakOnly: true })
+  return { entries, states, audio, voice, queue, weakQueue, mastery, counts, today }
 }
 
 /** Strict homophones in the notebook (same toned pinyin, different form or meaning). */
@@ -77,7 +97,8 @@ export interface GradeRequest {
 
 /** Computes the new FSRS card, then writes event + state in ONE transaction. */
 export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
-  const s = await scheduler()
+  const pace = await getPace()
+  const s = await scheduler(pace)
   const state = await db.getSkillState(r.entry.id, r.skill)
   if (!state) throw new Error('SRS state not found')
   const now = clockNow()
@@ -90,7 +111,7 @@ export async function grade(r: GradeRequest): Promise<db.ReviewWriteResult> {
     reviewed_at_utc: now.toISOString(), ...localDateOf(now),
     scheduler_library_version: F.SCHEDULER_LIBRARY_VERSION, scheduler_model: F.SCHEDULER_MODEL, schema_version: db.SCHEMA_VERSION,
   }
-  const res = await db.recordReview(event, { scheduler_card_json: F.serializeCard(next), due_at_utc: next.dueAt.toISOString() })
+  const res = await db.recordReview(event, stored(next), pace)
   void refreshReminder().catch(() => undefined)
   return res
 }

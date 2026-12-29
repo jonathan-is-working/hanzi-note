@@ -3,8 +3,9 @@ import * as db from '../../adapters/db'
 import { DocumentPicker, isCancelled, saveTextAs } from '../../adapters/documents'
 import * as reminders from '../../adapters/reminders'
 import { defaultChineseVoice, isChinese, listVoices, speak, type VoiceInfo } from '../../adapters/tts'
-import { DEFAULT_REMINDER, getReminderSetting, getVoiceName, refreshReminder, type ReminderSetting } from '../../app/services'
+import { DEFAULT_REMINDER, getPace, getReminderSetting, getVoiceName, refreshReminder, type ReminderSetting } from '../../app/services'
 import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, canonicalContent, validateBackup, type Backup } from '../../domain/backup'
+import { DEFAULT_PACE, type Pace } from '../../domain/fsrs'
 import { Dialog, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { applyTheme, DEFAULT_THEME, dynamicColorAvailable, type ColorSource, type ThemeMode, type ThemeSettings } from '../theme/theme'
@@ -18,6 +19,7 @@ export function SettingsScreen() {
     <>
       <TopBar title={t('settings.title')} onBack={back} />
       <main className="page no-nav screen-enter">
+        <PaceSection reload={reload} />
         <AppearanceSection />
         <LanguageSection />
         <BackupSection reload={reload} toast={toast} entries={snap?.entries.length ?? 0} />
@@ -35,6 +37,22 @@ export function SettingsScreen() {
 }
 
 type Props = { reload: () => Promise<unknown>; toast: (m: string) => void }
+
+/** FSRS pace; reloading the snapshot recomputes existing due dates. */
+function PaceSection({ reload }: { reload: () => Promise<unknown> }) {
+  const [pace, setPace] = useState<Pace>(DEFAULT_PACE)
+  useEffect(() => { void getPace().then(setPace) }, [])
+  const choose = async (p: Pace) => { setPace(p); await db.setSetting('review_pace', p); await reload() }
+  return (
+    <section className="section" aria-labelledby="pace">
+      <h2 id="pace" className="title-s on-variant">{t('pace.title')}</h2>
+      <div className="cbg" role="radiogroup" aria-labelledby="pace">
+        {(['fast', 'normal'] as const).map((p) => <button key={p} role="radio" aria-checked={pace === p} onClick={() => void choose(p)}>{t(`pace.${p}`)}</button>)}
+      </div>
+      <p className="body-m on-variant" style={{ margin: '8px 4px 0' }}>{t(`pace.${pace}Sub`)}</p>
+    </section>
+  )
+}
 
 /** Theme: mode via connected button group (exclusive), color via radio list. */
 function AppearanceSection() {

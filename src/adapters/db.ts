@@ -256,6 +256,11 @@ export async function reviewedOn(localDate: string): Promise<Set<string>> {
   return new Set((await all<{ id: string }>('SELECT DISTINCT entry_revision_id AS id FROM review_event WHERE local_date = ?', [localDate])).map((r) => r.id))
 }
 
+/** Every grade, oldest first. */
+export async function gradeHistory() {
+  return all<{ entry_revision_id: string; skill: string; rating: string }>('SELECT entry_revision_id, skill, rating FROM review_event ORDER BY reviewed_at_utc')
+}
+
 export async function activityEvents(sinceLocalDate: string) {
   return all<{ entry_revision_id: string; skill: string; local_date: string }>('SELECT entry_revision_id, skill, local_date FROM review_event WHERE local_date >= ?', [sinceLocalDate])
 }
@@ -270,20 +275,44 @@ export async function practiceCount(revId: string): Promise<number> {
 
 export type ReviewWriteResult = 'committed' | 'duplicate'
 
+/** Stored on first use, so that exported backups always describe the configurations they refer to. */
+const configTask = (pace: F.Pace) => insertTask('scheduler_config', {
+  id: F.PACES[pace].id, library: F.SCHEDULER_LIBRARY, library_version: F.SCHEDULER_LIBRARY_VERSION, model: F.SCHEDULER_MODEL,
+  config_json: JSON.stringify(F.PACES[pace].config), created_at_utc: new Date().toISOString(),
+}, 'INSERT OR IGNORE')
+
+/** Recomputes every card scheduled at another pace by replaying its history. Events are left untouched. */
+export const rescheduleAll = exclusive(async (pace: F.Pace, replay: (history: ReviewEventRow[]) => { scheduler_card_json: string; due_at_utc: string } | null): Promise<void> => {
+  const { id } = F.PACES[pace]
+  const stale = await all<SkillStateRow>('SELECT * FROM skill_state WHERE scheduler_card_json IS NOT NULL AND scheduler_config_id <> ?', [id])
+  if (!stale.length) return
+  const history = new Map<string, ReviewEventRow[]>()
+  for (const e of await all<ReviewEventRow>('SELECT * FROM review_event ORDER BY reviewed_at_utc')) {
+    const k = `${e.entry_revision_id}|${e.skill}`
+    ;(history.get(k) ?? history.set(k, []).get(k)!).push(e)
+  }
+  const db = await openDb()
+  await db.executeTransaction([configTask(pace), ...stale.map((s) => {
+    const next = replay(history.get(`${s.entry_revision_id}|${s.skill}`) ?? []) ?? s
+    return { statement: 'UPDATE skill_state SET scheduler_card_json = ?, due_at_utc = ?, scheduler_config_id = ? WHERE entry_revision_id = ? AND skill = ?', values: [next.scheduler_card_json, next.due_at_utc, id, s.entry_revision_id, s.skill] as unknown[] }
+  })])
+})
+
 /**
  * FR-SRS-03 / FR-DATA-01: event + new state in ONE transaction;
  * idempotent on event.id. The skill becomes active (introduced).
  */
-export const recordReview = exclusive(async (event: ReviewEventRow, next: { scheduler_card_json: string; due_at_utc: string }): Promise<ReviewWriteResult> => {
+export const recordReview = exclusive(async (event: ReviewEventRow, next: { scheduler_card_json: string; due_at_utc: string }, pace: F.Pace): Promise<ReviewWriteResult> => {
   const db = await openDb()
   const exists = async () => ((await db.query('SELECT 1 FROM review_event WHERE id = ?', [event.id])).values?.length ?? 0) > 0
   if (await exists()) return 'duplicate'
   try {
     await db.executeTransaction([
+      configTask(pace),
       insertTask('review_event', event),
       {
         statement: "UPDATE skill_state SET scheduler_card_json = ?, due_at_utc = ?, updated_at_utc = ?, availability = 'active', scheduler_library_version = ?, scheduler_model = ?, scheduler_config_id = ? WHERE entry_revision_id = ? AND skill = ?",
-        values: [next.scheduler_card_json, next.due_at_utc, event.reviewed_at_utc, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, F.SCHEDULER_CONFIG_ID, event.entry_revision_id, event.skill],
+        values: [next.scheduler_card_json, next.due_at_utc, event.reviewed_at_utc, F.SCHEDULER_LIBRARY_VERSION, F.SCHEDULER_MODEL, F.PACES[pace].id, event.entry_revision_id, event.skill],
       },
     ])
     return 'committed'

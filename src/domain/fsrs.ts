@@ -25,6 +25,21 @@ export const SCHEDULER_CONFIG = {
 } as const
 export const SCHEDULER_CONFIG_ID = 'fsrs7-r090-ls1m10m-rl10m-nofuzz-v1'
 
+/**
+ * "Fast" pace (exam in a few days): higher target retention and no interval
+ * above 2 days. Same model and weights, so a card's memory state is identical
+ * in both configurations: only due dates differ.
+ */
+export const FAST_CONFIG = { ...SCHEDULER_CONFIG, desiredRetention: 0.97, maximumInterval: 2 } as const
+export const FAST_CONFIG_ID = 'fsrs7-r097-max2d-ls1m10m-rl10m-nofuzz-v1'
+
+export type Pace = 'fast' | 'normal'
+export const DEFAULT_PACE: Pace = 'fast'
+export const PACES = {
+  fast: { id: FAST_CONFIG_ID, config: FAST_CONFIG },
+  normal: { id: SCHEDULER_CONFIG_ID, config: SCHEDULER_CONFIG },
+} as const
+
 export type Grade = 'again' | 'hard' | 'good' | 'easy'
 const GRADE_TO_RATING = {
   again: Rating.Again,
@@ -36,8 +51,9 @@ const GRADE_TO_RATING = {
 type Scheduler = Awaited<ReturnType<typeof createScheduler>>
 export type SchedulerCard = ReturnType<Scheduler['newCard']>
 
-export function createScheduler() {
-  return DefaultScheduler({ ...SCHEDULER_CONFIG, learningSteps: [...SCHEDULER_CONFIG.learningSteps], relearningSteps: [...SCHEDULER_CONFIG.relearningSteps] })
+export function createScheduler(pace: Pace = 'normal') {
+  const { config } = PACES[pace]
+  return DefaultScheduler({ ...config, learningSteps: [...config.learningSteps], relearningSteps: [...config.relearningSteps] })
 }
 
 const DATE_FIELDS = ['dueAt', 'lastReviewAt'] as const
@@ -67,6 +83,13 @@ export function newCard(scheduler: Scheduler, now: Date): SchedulerCard {
 
 export function reviewCard(scheduler: Scheduler, card: SchedulerCard, grade: Grade, now: Date): SchedulerCard {
   return scheduler.review({ card, grade: GRADE_TO_RATING[grade], now }).card
+}
+
+/** Rebuilds a card from its full grade history (oldest first), e.g. after a change of pace. */
+export function replayCard(scheduler: Scheduler, history: ReadonlyArray<{ rating: Grade; reviewed_at_utc: string }>): SchedulerCard | null {
+  let card: SchedulerCard | null = null
+  for (const e of history) { const at = new Date(e.reviewed_at_utc); card = reviewCard(scheduler, card ?? newCard(scheduler, at), e.rating, at) }
+  return card
 }
 
 /** Fields compared for reproducibility (cardId is random). */

@@ -3,7 +3,7 @@
  *
  * No daily limit: the queue never runs dry while the notebook has gradable words.
  * - one skill per entry per session, `max` items per session; sessions can be chained;
- * - order: due → new → ahead of schedule (soonest due first);
+ * - order: due → weak (last graded Again/Hard) → new → ahead of schedule (soonest due first);
  * - every grade goes to FSRS, including several on the same day.
  */
 export type Skill = 'reading' | 'listening' | 'writing'
@@ -24,7 +24,7 @@ export function effectiveAvailability(entry: EntryView, s: StateView, audioVerif
   return s.availability === 'active' && s.hasCard ? 'active' : 'not_introduced'
 }
 
-export interface QueueItem { entry_revision_id: string; skill: Skill; kind: 'due' | 'new' | 'ahead' }
+export interface QueueItem { entry_revision_id: string; skill: Skill; kind: 'due' | 'weak' | 'new' | 'ahead' }
 
 interface Dated { s: StateView; at: number }
 
@@ -33,6 +33,10 @@ export interface QueueInput {
   states: StateView[]
   audioVerified: ReadonlySet<string>
   now: Date
+  /** `entryId|skill` keys last graded Again/Hard, hardest first. */
+  weak?: readonly string[]
+  /** Only the weak cards, whatever their due date. */
+  weakOnly?: boolean
   max?: number
 }
 
@@ -80,7 +84,12 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
   const byDate = (a: Dated, b: Dated) => a.at - b.at || a.s.entry_revision_id.localeCompare(b.s.entry_revision_id)
   const bySkill = (list: StateView[]): Record<Skill, StateView[]> => ({ reading: list.filter((s) => s.skill === 'reading'), writing: list.filter((s) => s.skill === 'writing'), listening: list.filter((s) => s.skill === 'listening') })
 
+  const stateByKey = new Map([...due, ...ahead].map(({ s }) => [`${s.entry_revision_id}|${s.skill}`, s]))
+  const takeWeak = () => { for (const k of input.weak ?? []) { const s = stateByKey.get(k); if (s) take(s, 'weak') } }
+  if (input.weakOnly) { takeWeak(); return { queue, counts } }
+
   interleave(bySkill(due.sort(byDate).map((d) => d.s)), 'due')
+  takeWeak()
 
   // New: creation order; an entry's next skill only opens once the previous one is introduced.
   const fresh: StateView[] = []
