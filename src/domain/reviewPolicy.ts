@@ -14,6 +14,11 @@ export type EffectiveAvailability = 'not_introduced' | 'active' | 'blocked_audio
 
 export const DEFAULT_SESSION_MAX = 20
 
+/** What a review session asks: read the character, write it from its pinyin, or everything. */
+export type ReviewMode = 'reading' | 'writing' | 'mix'
+export const REVIEW_MODES: ReviewMode[] = ['reading', 'writing', 'mix']
+export const MODE_SKILLS: Record<ReviewMode, readonly Skill[]> = { reading: ['reading'], writing: ['writing'], mix: SKILLS }
+
 export interface EntryView { id: string; created_at_utc: string; hasMeaning: boolean }
 export interface StateView { entry_revision_id: string; skill: Skill; availability: StoredAvailability; due_at_utc: string | null; hasCard: boolean }
 
@@ -37,6 +42,8 @@ export interface QueueInput {
   weak?: readonly string[]
   /** Only the weak cards, whatever their due date. */
   weakOnly?: boolean
+  /** Skills asked in this session (default: all). `counts` always covers every skill. */
+  skills?: readonly Skill[]
   max?: number
 }
 
@@ -44,6 +51,7 @@ export interface Counts { due: Record<Skill, number>; newEligible: number; block
 
 export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Counts } {
   const max = input.max ?? DEFAULT_SESSION_MAX
+  const skills = input.skills ?? SKILLS
   const byId = new Map(input.entries.map((e) => [e.id, e]))
   const statesByEntry = new Map<string, StateView[]>()
   for (const s of input.states) if (byId.has(s.entry_revision_id)) (statesByEntry.get(s.entry_revision_id) ?? statesByEntry.set(s.entry_revision_id, []).get(s.entry_revision_id)!).push(s)
@@ -61,7 +69,8 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
     if (av === 'blocked_content') { counts.blockedContent++; continue }
     if (av !== 'active' || !s.due_at_utc) continue
     const at = Date.parse(s.due_at_utc)
-    if (at <= nowMs) { counts.due[s.skill]++; due.push({ s, at }) } else ahead.push({ s, at })
+    if (at <= nowMs) counts.due[s.skill]++
+    if (skills.includes(s.skill)) (at <= nowMs ? due : ahead).push({ s, at })
   }
 
   const queue: QueueItem[] = []
@@ -95,7 +104,7 @@ export function buildQueue(input: QueueInput): { queue: QueueItem[]; counts: Cou
   const fresh: StateView[] = []
   for (const e of [...input.entries].sort((a, b) => a.created_at_utc.localeCompare(b.created_at_utc) || a.id.localeCompare(b.id))) {
     const states = statesByEntry.get(e.id) ?? []
-    const next = SKILLS.map((k) => states.find((s) => s.skill === k)).find((s) => s && effectiveAvailability(e, s, input.audioVerified.has(e.id)) === 'not_introduced')
+    const next = skills.map((k) => states.find((s) => s.skill === k)).find((s) => s && effectiveAvailability(e, s, input.audioVerified.has(e.id)) === 'not_introduced')
     if (next) fresh.push(next)
   }
   counts.newEligible = fresh.length

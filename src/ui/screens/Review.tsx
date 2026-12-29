@@ -43,6 +43,7 @@ export function ReviewScreen() {
 function ReviewSession({ onMore }: { onMore: () => void }) {
   const { back, reload, route, snap: current } = useApp()
   const weakOnly = route.name === 'review' && !!route.weakOnly
+  const mode = (route.name === 'review' && route.mode) || 'mix'
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [voiceName, setVoiceName] = useState<string | null>(null)
   const [queue, setQueue] = useState<QueueItem[]>([])
@@ -60,7 +61,7 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
   const eventId = useRef(crypto.randomUUID())
   const pending = useRef<Outcome | null>(null)
 
-  useEffect(() => { void loadSnapshot().then((s) => { const q = weakOnly ? s.weakQueue : s.queue; setQueue(q); setTotal(q.length); setSnap(s) }); void getVoiceName().then(setVoiceName) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadSnapshot().then((s) => { const q = weakOnly ? s.weakQueue : s.queues[mode]; setQueue(q); setTotal(q.length); setSnap(s) }); void getVoiceName().then(setVoiceName) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const isDone = snap !== null && i >= queue.length
   useEffect(() => { if (isDone) void reload().then(setFresh) }, [isDone, reload])
 
@@ -98,7 +99,7 @@ function ReviewSession({ onMore }: { onMore: () => void }) {
   if (isDone) {
     const mastery = (fresh ?? current ?? snap).mastery
     const words = mastery.good + mastery.unseen + mastery.hard.length
-    const more = fresh !== null && (weakOnly ? fresh.weakQueue : fresh.queue).length > 0
+    const more = fresh !== null && (weakOnly ? fresh.weakQueue : fresh.queues[mode]).length > 0
     const by = (g: Grade) => results.filter((r) => r === g).length
     return (
       <main className="page no-nav screen-enter" style={{ paddingTop: 'calc(var(--safe-top) + 32px)' }}>

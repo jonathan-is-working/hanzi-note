@@ -12,7 +12,7 @@ import { hasMeaning } from '../domain/lexicon'
 import { toneKey } from '../domain/pinyin'
 import { gradeBook, masteryOf, skillKey, type Mastery } from '../domain/mastery'
 import { nextReminder } from '../domain/reminder'
-import { buildQueue, localDateOf, type Counts, type Grade, type QueueInput, type QueueItem, type Skill } from '../domain/reviewPolicy'
+import { buildQueue, localDateOf, MODE_SKILLS, type Counts, type Grade, type QueueInput, type QueueItem, type ReviewMode, type Skill } from '../domain/reviewPolicy'
 import { t } from '../i18n'
 
 const schedulers: Partial<Record<F.Pace, ReturnType<typeof F.createScheduler>>> = {}
@@ -24,6 +24,7 @@ export interface ReminderSetting { enabled: boolean; hour: number }
 export const DEFAULT_REMINDER: ReminderSetting = { enabled: false, hour: 19 }
 export const getReminderSetting = () => db.getSetting<ReminderSetting>('reminder', DEFAULT_REMINDER)
 export const getPace = () => db.getSetting<F.Pace>('review_pace', F.DEFAULT_PACE)
+export const getReviewMode = () => db.getSetting<ReviewMode>('review_mode', 'mix')
 export const getVoiceName = () => db.getSetting<string | null>('tts_voice', null)
 
 export async function currentVoice(): Promise<VoiceIdentity | null> {
@@ -37,7 +38,7 @@ export interface Snapshot {
   states: SkillStateRow[]
   audio: Map<string, AudioStatus>
   voice: VoiceIdentity | null
-  queue: QueueItem[]
+  queues: Record<ReviewMode, QueueItem[]>
   /** Session made only of the cards last graded Again/Hard. */
   weakQueue: QueueItem[]
   mastery: Mastery
@@ -71,9 +72,11 @@ export async function loadSnapshot(now = clockNow()): Promise<Snapshot> {
     audioVerified: verified, now,
     weak: mastery.hard.flatMap((h) => h.skills.map((k) => skillKey(h.id, k))),
   }
-  const { queue, counts } = buildQueue(input)
+  const { queue: mix, counts } = buildQueue(input)
+  const only = (mode: ReviewMode) => buildQueue({ ...input, skills: MODE_SKILLS[mode] }).queue
+  const queues = { reading: only('reading'), writing: only('writing'), mix }
   const { queue: weakQueue } = buildQueue({ ...input, weakOnly: true })
-  return { entries, states, audio, voice, queue, weakQueue, mastery, counts, today }
+  return { entries, states, audio, voice, queues, weakQueue, mastery, counts, today }
 }
 
 /** Strict homophones in the notebook (same toned pinyin, different form or meaning). */
@@ -126,7 +129,7 @@ export async function refreshReminder(): Promise<{ scheduledAt: Date | null; rea
   const snap = await loadSnapshot()
   const reviewed = await db.reviewedOn(snap.today)
   const dueTimes = snap.states.filter((s) => s.availability === 'active' && s.due_at_utc && !reviewed.has(s.entry_revision_id)).map((s) => new Date(s.due_at_utc!))
-  const at = nextReminder({ now: clockNow(), hour: setting.hour, dueTimes, todayQueueEmpty: !snap.queue.some((q) => q.kind === 'due') })
+  const at = nextReminder({ now: clockNow(), hour: setting.hour, dueTimes, todayQueueEmpty: !snap.queues.mix.some((q) => q.kind === 'due') })
   if (!at) { await reminders.cancelReminder(); return { scheduledAt: null, reason: t('reminder.reasonNothing') } }
   await reminders.scheduleReminder(at, t('reminder.body'))
   return { scheduledAt: at, reason: t('reminder.reasonScheduled') }

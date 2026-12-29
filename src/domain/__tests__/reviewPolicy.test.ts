@@ -50,6 +50,13 @@ describe('buildQueue', () => {
     const mixed = buildQueue({ entries: ['a', 'b', 'c', 'd'].map((i) => entry(i)), states: [...states, ...all3('c', null, null), ...all3('d', '2026-11-14T09:59:00Z', far)], audioVerified: new Set(), now: NOW })
     expect(mixed.queue.map((q) => q.kind)).toEqual(['due', 'new', 'ahead', 'ahead'])
   })
+  it('reading and writing modes ask only their skill, even for new words', () => {
+    const input = { entries: ['a', 'b'].map((i) => entry(i)), states: [...all3('a', '2026-11-13T00:00:00Z', '2026-11-13T00:00:00Z'), ...all3('b', null, null)], audioVerified: new Set<string>(), now: NOW }
+    const ask = (skill: 'reading' | 'writing') => buildQueue({ ...input, skills: [skill] })
+    expect(ask('reading').queue.map((q) => `${q.entry_revision_id}:${q.skill}`)).toEqual(['a:reading', 'b:reading'])
+    expect(ask('writing').queue.map((q) => `${q.entry_revision_id}:${q.skill}`)).toEqual(['a:writing', 'b:writing'])
+    expect(ask('writing').counts.due).toEqual({ reading: 1, writing: 1, listening: 0 })
+  })
   it('applies the session limit', () => {
     const ids = Array.from({ length: 30 }, (_, i) => `e${String(i).padStart(2, '0')}`)
     const r = buildQueue({ entries: ids.map((i) => entry(i)), states: ids.flatMap((i) => all3(i, '2026-11-01T00:00:00Z', null)), audioVerified: new Set(), now: NOW, max: 20 })

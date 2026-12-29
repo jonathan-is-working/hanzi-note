@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { seedIfEmpty } from '../app/seed'
 import { loadSnapshot, type Snapshot } from '../app/services'
+import type { ReviewMode } from '../domain/reviewPolicy'
 
 export type Route =
   | { name: 'today' } | { name: 'notebook' } | { name: 'add'; word?: string } | { name: 'import' }
-  | { name: 'entry'; id: string; ids?: string[] } | { name: 'review'; weakOnly?: boolean } | { name: 'settings' } | { name: 'licenses' } | { name: 'training' }
+  | { name: 'entry'; id: string; ids?: string[] } | { name: 'review'; mode?: ReviewMode; weakOnly?: boolean } | { name: 'settings' } | { name: 'licenses' } | { name: 'training' }
 
 interface Ctx {
   route: Route

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { activityEvents, reviewsByDay, trainingByDay } from '../../adapters/db'
+import { activityEvents, reviewsByDay, setSetting, trainingByDay } from '../../adapters/db'
 import { now } from '../../app/clock'
+import { getReviewMode } from '../../app/services'
 import { heatmap, type HeatCell } from '../../domain/activity'
 import { lastDays, stageOf, STAGES, type CardLite, type Stage } from '../../domain/dashboard'
 import { formatDate, locale, meaningOf, t } from '../../i18n'
 import { toMarked } from '../../domain/pinyin'
+import { MODE_SKILLS, REVIEW_MODES, type ReviewMode } from '../../domain/reviewPolicy'
 import { Heatmap } from '../components/Heatmap'
 import { TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
@@ -26,6 +28,9 @@ export function TodayScreen() {
   const { snap, push } = useApp()
   const [cells, setCells] = useState<HeatCell[]>([])
   const [week, setWeek] = useState<Array<{ day: string; reviews: number; training: number }>>([])
+  const [mode, setMode] = useState<ReviewMode>('mix')
+  useEffect(() => { void getReviewMode().then(setMode) }, [])
+  const chooseMode = (m: ReviewMode) => { setMode(m); void setSetting('review_mode', m) }
   const [allHard, setAllHard] = useState(false)
   const [tapped, setTapped] = useState<string | null>(null)
 
@@ -59,7 +64,8 @@ export function TodayScreen() {
 
   const settings = <button className="icon-btn" aria-label={t('action.settings')} onClick={() => push({ name: 'settings' })}><Icon name="settings" /></button>
   if (!snap) return <><TopBar title={t('today.title')} large actions={settings} /><main className="page screen-enter" aria-busy="true" /></>
-  const { queue, entries, counts, mastery } = snap
+  const { queues, entries, counts, mastery } = snap
+  const queue = queues[mode]
   const total = entries.length
   const gradable = mastery.good + mastery.unseen + mastery.hard.length
   const parts = [
@@ -69,7 +75,7 @@ export function TodayScreen() {
   ] as const
   const byId = new Map(entries.map((e) => [e.id, e]))
   const hardest = mastery.hard.slice(0, allHard ? undefined : HARD_SHOWN).map((d) => ({ d, entry: byId.get(d.id)! }))
-  const due = counts.due.reading + counts.due.writing + counts.due.listening
+  const due = MODE_SKILLS[mode].reduce((n, k) => n + counts.due[k], 0)
   const maxDay = Math.max(1, ...week.map((d) => d.reviews + d.training))
 
   return (
@@ -96,8 +102,12 @@ export function TodayScreen() {
               <span className="display-l emph tnum">{due}</span>
               <span className="title-l emph">{due === 0 ? t('today.allDone') : t('today.due', { n: due })}</span>
             </div>
-            <div className="stack" style={{ marginTop: 20 }}>
-              {queue.length > 0 && <button className="btn filled m" onClick={() => push({ name: 'review' })}><Icon name="play_arrow" />{t('today.review')}</button>}
+            <div className="cbg" role="radiogroup" aria-label={t('mode.label')} style={{ marginTop: 20 }}>
+              {REVIEW_MODES.map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => chooseMode(m)}>{t(`mode.${m}`)}</button>)}
+            </div>
+            <p className="body-m" style={{ margin: '8px 4px 0' }}>{t(`mode.${mode}Sub`)}</p>
+            <div className="stack" style={{ marginTop: 16 }}>
+              {queue.length > 0 && <button className="btn filled m" onClick={() => push({ name: 'review', mode })}><Icon name="play_arrow" />{t('today.review')}</button>}
               <button className={queue.length > 0 ? 'btn tonal m' : 'btn filled m'} onClick={() => push({ name: 'training' })}><Icon name="school" />{t('today.train')}</button>
             </div>
           </section>
