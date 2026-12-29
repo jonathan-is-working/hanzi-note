@@ -1,10 +1,11 @@
 /**
  * "hanzinote-words" v1 JSON import format:
- * { "format": "hanzinote-words", "version": 1, "theme": "…", "words": [ { "hanzi"?, "pinyin"?, "translation"? } ] }
- * Each word provides at least one of the three fields; the dictionary fills in the rest.
+ * { "format": "hanzinote-words", "version": 1, "theme": "…", "words": [ { "hanzi"?, "pinyin"?, "translation"?, "theme"? } ] }
+ * Each word provides at least one of hanzi/pinyin/translation; the dictionary fills in the rest.
+ * A word's own "theme" wins over the file-level one, so a single file can hold several themes.
  */
 import { t } from '../i18n'
-export interface JsonWord { hanzi: string | null; pinyin: string | null; translation: string | null }
+export interface JsonWord { hanzi: string | null; pinyin: string | null; translation: string | null; theme?: string }
 export interface WordList { theme: string | null; words: JsonWord[] }
 export type ParseResult = { ok: true; list: WordList; warnings: string[] } | { ok: false; errors: string[] }
 
@@ -28,6 +29,8 @@ export function parseWordsJson(text: string): ParseResult {
     const o = (typeof w === 'string' ? { hanzi: w } : w) as Record<string, unknown> | null
     if (!o || typeof o !== 'object') { warnings.push(t('json.wordInvalid', { n: i + 1 })); return }
     const word: JsonWord = { hanzi: str(o.hanzi), pinyin: str(o.pinyin), translation: str(o.translation) }
+    const theme = str(o.theme)
+    if (theme) word.theme = theme
     if (!word.hanzi && !word.pinyin && !word.translation) { warnings.push(t('json.wordEmpty', { n: i + 1 })); return }
     if (word.hanzi && !HAN.test(word.hanzi)) { warnings.push(t('json.wordNoHan', { n: i + 1 })); word.hanzi = null; if (!word.pinyin && !word.translation) return }
     words.push(word)

@@ -28,6 +28,11 @@ describe('hanzinote-words JSON import', () => {
     expect(r.ok).toBe(true)
     if (r.ok) { expect(r.list.theme).toBe('Famille'); expect(r.list.words).toHaveLength(4); expect(r.list.words[1]).toEqual({ hanzi: null, pinyin: 'lǎoshī', translation: null }) }
   })
+  it('keeps the theme of each word so one file can hold several themes', () => {
+    const r = parseWordsJson(JSON.stringify({ format: 'hanzinote-words', version: 1, theme: 'Default', words: [{ hanzi: '我', theme: ' A ' }, { hanzi: '车', theme: 'B' }, { hanzi: '雨' }] }))
+    expect(r.ok && r.list.theme).toBe('Default')
+    expect(r.ok && r.list.words.map((w) => w.theme)).toEqual(['A', 'B', undefined])
+  })
   it('accepts a plain list and strings', () => {
     const r = parseWordsJson('["学生", {"translation": "banque"}]')
     expect(r.ok && r.list.words.map((x) => x.hanzi)).toEqual(['学生', null])

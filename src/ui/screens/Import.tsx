@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { addEntries } from '../../adapters/db'
 import { DocumentPicker, isCancelled } from '../../adapters/documents'
 import { lookup, lookupByPinyin, lookupByTranslation, translationRank } from '../../adapters/dictionary'
@@ -12,7 +12,7 @@ import { TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
 import { useApp } from '../AppContext'
 
-interface Row { line: ImportLine; proposals: Proposal[]; selected: number; draft: EntryDraft; include: boolean }
+interface Row { line: ImportLine; proposals: Proposal[]; selected: number; draft: EntryDraft; include: boolean; theme?: string }
 
 /**
  * FR-FLOW-02: blank lines dropped, order kept, duplicates flagged,
@@ -66,11 +66,11 @@ export function ImportScreen() {
       if (w.translation) { const rank = (p: Proposal) => translationRank(p[field], w.translation!); proposals = [...proposals].sort((a, b) => rank(a) - rank(b)) }
       let idx = proposals.length ? 0 : -1
       if (w.hanzi && w.pinyin) { const want = normalizeUserPinyin(w.pinyin).toLowerCase(); const j = proposals.findIndex((p) => p.pinyin_numbered.toLowerCase() === want); if (j >= 0) idx = j }
-      if (!w.hanzi && idx < 0) { built.push({ line: { ...line, simplified: w.pinyin ?? w.translation ?? '', error: t('import.notFound') }, proposals: [], selected: -1, draft: emptyDraft(), include: false }); continue }
+      if (!w.hanzi && idx < 0) { built.push({ line: { ...line, simplified: w.pinyin ?? w.translation ?? '', error: t('import.notFound') }, proposals: [], selected: -1, draft: emptyDraft(), include: false, theme: w.theme }); continue }
       const draft = draftFromProposal(w.hanzi ?? '', proposals[idx] ?? null)
       if (w.pinyin && (w.hanzi || idx < 0)) draft.pinyin = w.pinyin
       if (w.translation) draft[field] = w.translation
-      built.push({ line, proposals, selected: idx, draft, include: true })
+      built.push({ line, proposals, selected: idx, draft, include: true, theme: w.theme })
     }
     setRows(built)
   }
@@ -89,7 +89,7 @@ export function ImportScreen() {
   const save = async () => {
     setBusy(true); setErr(null)
     try {
-      const saved = await addEntries(chosen.map((r) => toNewEntry(r.draft, r.proposals[r.selected] ?? null, theme.trim() || null)))
+      const saved = await addEntries(chosen.map((r) => toNewEntry(r.draft, r.proposals[r.selected] ?? null, r.theme ?? (theme.trim() || null))))
       await reload(); toast(t('import.saved', { n: saved.length })); back()
     } catch (e) { setErr(t('import.saveFailed', { error: String((e as Error).message ?? e) })) } finally { setBusy(false) }
   }
@@ -118,13 +118,15 @@ export function ImportScreen() {
     <>
       <TopBar title={t('import.preview', { n: rows.length })} onBack={() => setRows(null)} backLabel={t('import.editText')} />
       <main className="page no-nav screen-enter">
-        <label className="field"><span className="body-s">{t('import.theme')}</span><input name="theme" autoComplete="off" placeholder={t('import.noTheme')} value={theme} onChange={(e) => setTheme(e.target.value)} /></label>
+        {rows.some((r) => !r.theme) && <label className="field"><span className="body-s">{t('import.theme')}</span><input name="theme" autoComplete="off" placeholder={t('import.noTheme')} value={theme} onChange={(e) => setTheme(e.target.value)} /></label>}
         {warnings.map((w) => <p key={w} className="body-s on-variant" style={{ margin: '8px 4px 0' }}>{w}</p>)}
         <ol className="list" style={{ marginTop: 16 }}>
           {rows.map((r, i) => {
             const dup = dupState(i)
             return (
-              <li key={i} className={`import-row ${r.line.error || dup || !r.include ? 'off' : ''}`}>
+              <Fragment key={i}>
+              {r.theme && r.theme !== rows[i - 1]?.theme && <li className="title-s" style={{ listStyle: 'none', padding: '16px 4px 8px' }}>{r.theme}</li>}
+              <li className={`import-row ${r.line.error || dup || !r.include ? 'off' : ''}`}>
                 <label className="check-row" style={{ padding: 0 }}>
                   <input type="checkbox" name={`include-${i}`} checked={r.include && !r.line.error} disabled={!!r.line.error} onChange={(e) => update(i, { include: e.target.checked })} />
                   <span className="hz-m" lang="zh-CN" translate="no">{r.draft.simplified || r.line.simplified}</span>
@@ -148,6 +150,7 @@ export function ImportScreen() {
                   </>
                 )}
               </li>
+              </Fragment>
             )
           })}
         </ol>
