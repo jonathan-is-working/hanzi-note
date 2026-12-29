@@ -47,3 +47,8 @@ media?.addEventListener('change', () => { if (current.mode === 'system') applyTh
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && current.color === 'wallpaper') void readSystemInfo().then(() => applyTheme())
 })
+
+/** Typeface of the characters: Kaiti (handwriting model) or Songti (printed exam papers). */
+export type HanziFont = 'kai' | 'song'
+export const DEFAULT_HANZI_FONT: HanziFont = 'kai'
+export function applyHanziFont(f: HanziFont) { document.documentElement.dataset.hanzi = f }

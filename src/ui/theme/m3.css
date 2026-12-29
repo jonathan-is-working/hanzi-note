@@ -24,13 +24,28 @@
   src: url('@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-ext-full-normal.woff2') format('woff2-variations');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
+/* Hanzi: same typefaces as the course material (Arphic Public License, unmodified files).
+   Kaiti also matches the stroke animation, which is derived from it. */
+@font-face {
+  font-family: 'HanziNote Kaiti';
+  font-display: block;
+  src: url('/fonts/gkai00mp.ttf') format('truetype');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'HanziNote Songti';
+  font-display: block;
+  src: url('/fonts/gbsn00lp.ttf') format('truetype');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
 
 :root {
   /* Typefaces — M3: Brand (display/headline/title L) and Plain (everything else). Decision: Google Sans Flex for both;
-     hanzi use the Android system CJK font (Noto Sans CJK), selected through lang="zh-CN". */
+     hanzi use the bundled Kaiti (or Songti, data-hanzi="song"), then the system CJK font. */
   --md-ref-typeface-brand: 'Google Sans Flex', 'Google Sans', Roboto, system-ui, sans-serif;
   --md-ref-typeface-plain: 'Google Sans Flex', 'Google Sans Text', Roboto, system-ui, sans-serif;
-  --md-ref-typeface-hanzi: 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', sans-serif;
+  --hanzi-fallback: 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', sans-serif;
+  --md-ref-typeface-hanzi: 'HanziNote Kaiti', var(--hanzi-fallback);
 
   /* Shapes — M3 Expressive scale (10 steps) */
   --md-sys-shape-none: 0px;
@@ -84,6 +99,7 @@ h1, h2, h3 { text-wrap: balance; }
 .tnum { font-variant-numeric: tabular-nums; }
 * { box-sizing: border-box; }
 button, input, textarea, select { font: inherit; color: inherit; }
+:root[data-hanzi="song"] { --md-ref-typeface-hanzi: 'HanziNote Songti', var(--hanzi-fallback); }
 [lang^="zh"] { font-family: var(--md-ref-typeface-hanzi); }
 ::selection { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 :focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }

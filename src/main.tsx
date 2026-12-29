@@ -4,7 +4,7 @@ import './ui/theme/m3.css'
 import './ui/theme/app.css'
 import App from './App.tsx'
 import { getSetting } from './adapters/db'
-import { applyTheme, DEFAULT_THEME, readSystemInfo, type ThemeSettings } from './ui/theme/theme'
+import { applyHanziFont, applyTheme, DEFAULT_HANZI_FONT, DEFAULT_THEME, readSystemInfo, type HanziFont, type ThemeSettings } from './ui/theme/theme'
 import { setLang, type LangPref } from './i18n'
 import { DEFAULT_LANG } from './ui/language'
 
@@ -19,6 +19,7 @@ if (import.meta.env.VITE_E2E === '1') {
 applyTheme(DEFAULT_THEME)
 void Promise.all([readSystemInfo(), getSetting<ThemeSettings>('theme', DEFAULT_THEME).catch(() => DEFAULT_THEME)])
   .then(([, t]) => applyTheme(t))
+void getSetting<HanziFont>('hanzi_font', DEFAULT_HANZI_FONT).then(applyHanziFont, () => undefined)
 // Language: system default first, then the saved preference.
 setLang(DEFAULT_LANG)
 void getSetting<LangPref>('language', DEFAULT_LANG).then(setLang, () => undefined)

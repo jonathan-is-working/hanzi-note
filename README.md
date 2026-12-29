@@ -53,5 +53,6 @@ Third-party data keeps its original license. The app shows the attributions in *
 | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) | CC BY-SA 4.0 |
 | [CFDICT](https://chine.in) | CC BY-SA 3.0 |
 | [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) | Arphic Public License |
+| [AR PL KaitiM GB and AR PL SungtiL GB](https://ftp.gnu.org/non-gnu/chinese-fonts-truetype/) | Arphic Public License |
 | [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex) | SIL OFL 1.1 |
 | [Material Symbols](https://github.com/google/material-design-icons) | Apache 2.0 |

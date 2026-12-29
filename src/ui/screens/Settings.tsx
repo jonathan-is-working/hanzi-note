@@ -8,7 +8,7 @@ import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, canonicalContent, validateBackup,
 import { DEFAULT_PACE, type Pace } from '../../domain/fsrs'
 import { Dialog, TopBar } from '../m3/components'
 import { Icon } from '../m3/Icon'
-import { applyTheme, DEFAULT_THEME, dynamicColorAvailable, type ColorSource, type ThemeMode, type ThemeSettings } from '../theme/theme'
+import { applyHanziFont, applyTheme, DEFAULT_HANZI_FONT, DEFAULT_THEME, dynamicColorAvailable, type ColorSource, type HanziFont, type ThemeMode, type ThemeSettings } from '../theme/theme'
 import { useApp } from '../AppContext'
 import { formatDateTime, setLang, t, type LangPref } from '../../i18n'
 import { DEFAULT_LANG } from '../language'
@@ -20,6 +20,7 @@ export function SettingsScreen() {
       <TopBar title={t('settings.title')} onBack={back} />
       <main className="page no-nav screen-enter">
         <PaceSection reload={reload} />
+        <HanziFontSection />
         <AppearanceSection />
         <LanguageSection />
         <BackupSection reload={reload} toast={toast} entries={snap?.entries.length ?? 0} />
@@ -50,6 +51,22 @@ function PaceSection({ reload }: { reload: () => Promise<unknown> }) {
         {(['fast', 'normal'] as const).map((p) => <button key={p} role="radio" aria-checked={pace === p} onClick={() => void choose(p)}>{t(`pace.${p}`)}</button>)}
       </div>
       <p className="body-m on-variant" style={{ margin: '8px 4px 0' }}>{t(`pace.${pace}Sub`)}</p>
+    </section>
+  )
+}
+
+/** Typeface of the characters, with a live sample. */
+function HanziFontSection() {
+  const [font, setFont] = useState<HanziFont>(DEFAULT_HANZI_FONT)
+  useEffect(() => { void db.getSetting<HanziFont>('hanzi_font', DEFAULT_HANZI_FONT).then(setFont) }, [])
+  const choose = (f: HanziFont) => { setFont(f); applyHanziFont(f); void db.setSetting('hanzi_font', f) }
+  return (
+    <section className="section" aria-labelledby="hanzi-font">
+      <h2 id="hanzi-font" className="title-s on-variant">{t('hanziFont.title')}</h2>
+      <div className="cbg" role="radiogroup" aria-labelledby="hanzi-font">
+        {(['kai', 'song'] as const).map((f) => <button key={f} role="radio" aria-checked={font === f} onClick={() => choose(f)}>{t(`hanziFont.${f}`)}</button>)}
+      </div>
+      <p className="hz-l" lang="zh-CN" translate="no" style={{ margin: '12px 4px 0' }}>我很喜欢这本书</p>
     </section>
   )
 }

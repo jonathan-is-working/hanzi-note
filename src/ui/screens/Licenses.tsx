@@ -42,6 +42,10 @@ export function LicensesScreen() {
         <details><summary>{t('lic.arphicText')}</summary><pre className="lic">{arphic ?? t('lic.loading')}</pre></details>
       </div>
       <div className="card">
+        <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>{t('lic.fontsTitle')}</h3>
+        <p className="body-m">{t('lic.fontsBody')}</p>
+      </div>
+      <div className="card">
         <h3 className="title-m emph" style={{ margin: '0 0 8px' }}>{t('lic.sqlcipherTitle')}</h3>
         <p className="body-m">{t('lic.sqlcipherBody')}</p>
         <pre className="lic">{SQLCIPHER}</pre>
